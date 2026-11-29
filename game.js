@@ -1,11 +1,17 @@
 import * as THREE from "three";
 import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
 import { GameAudio, RADIO_STATIONS } from "./audio.js";
-import { createWeather, updateWeather, createRainVisuals, updateRainVisuals } from "./weather.js";
-import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange } from "./traffic-events.js";
+import { createWeather, updateWeather, createRainVisuals, updateRainVisuals, getAtmosphere } from "./weather.js";
+import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange, createHeadlightBeams } from "./traffic-events.js";
 import { createBus, createPatrol } from "./vehicle-models.js";
-import { createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit } from "./intersection-events.js";
+import { createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit, createIntersection, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
 import { setupPlayers } from "./player-ui.js";
+import { createSpeedEffects, resetSpeedEffects, updateSpeedEffects } from "./speed-effects.js";
+import { createCurvedRoad, createUnderpassGround, updateCurvedRoad, renderOnCurve, renderOnElevation, verticalFovForAspect } from "./road-curve.js";
+import { createCityBlock, createLandmark, chooseLandmark, disposeLandmark } from "./city-scenery.js";
+import { createCampanaBackdrop, updateCampanaBackdrop } from "./campana.js";
+import { bridgeElevation, underpassElevation, sideRoadShift, shouldCreateBridgeIncident, updateBridgeIncident, updateBridgeTraffic } from "./bridges.js";
+import { createSkyVisuals, updateSkyVisuals } from "./sky.js";
 
 const canvas = document.getElementById("game");
 const scoreElement = document.getElementById("score");
@@ -128,19 +134,19 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#f6c797");
-scene.fog = new THREE.Fog("#f6c797", 42, 145);
+scene.background = new THREE.Color("#9dc5e9");
+scene.fog = new THREE.Fog("#9dc5e9", 65, 165);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
 camera.position.set(0, 7.5, 15);
 camera.lookAt(0, 0.5, -12);
-const ambientLight = new THREE.HemisphereLight("#fff5db", "#a77763", 2.2);
+const ambientLight = new THREE.HemisphereLight("#f4f8ff", "#9d9b8c", 2.2);
 scene.add(ambientLight);
 const sunlight = new THREE.DirectionalLight("#fff0d3", 2.5);
 sunlight.position.set(-15, 30, 20);
 scene.add(sunlight);
 const rainVisuals = createRainVisuals(scene);
-const drySky = new THREE.Color("#f6c797");
-const rainySky = new THREE.Color("#6c7e8c");
+const campana = createCampanaBackdrop(scene);
+const skyVisuals = createSkyVisuals(scene);
 
 const materials = new Map();
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -219,52 +225,18 @@ function createSpeechBubble(text) {
   return speech;
 }
 
-function cactus(parent, x, z, size) {
-  const plant = new THREE.Group();
-  plant.position.set(x, 0, z);
-  plant.scale.setScalar(size);
-  box(plant, "#62845b", 0, 1, 0, 0.4, 2, 0.4);
-  box(plant, "#62845b", -0.48, 1.1, 0, 0.65, 0.28, 0.3);
-  box(plant, "#62845b", -0.75, 1.45, 0, 0.25, 0.8, 0.3);
-  box(plant, "#62845b", 0.45, 0.8, 0, 0.6, 0.28, 0.3);
-  box(plant, "#62845b", 0.7, 1.1, 0, 0.25, 0.7, 0.3);
-  parent.add(plant);
-}
-
-const buildingColors = ["#f3d0a4", "#e7ae82", "#f0d7b4", "#dba38a", "#e9c199"];
-function createBlock(index) {
-  const group = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const height = 3.4 + (index % 3) * 0.8;
-    const x = side * 9.5;
-    box(group, buildingColors[(index + (side === 1 ? 2 : 0)) % buildingColors.length], x, height / 2, 0, 5, height, 7);
-    box(group, "#b97e5d", x, height + 0.12, 0, 5.3, 0.24, 7.3);
-    for (const z of [-2, 1.4]) {
-      box(group, "#8c6454", x - side * 2.52, height * 0.55, z, 0.05, 1.15, 1.2);
-      box(group, "#efd5b2", x - side * 2.55, height * 0.35, z, 0.08, 0.12, 1.4);
-    }
-    box(group, "#8c6454", x, height * 0.55, 3.52, 1.2, 1.15, 0.05);
-    cactus(group, side * 6.7, 5.3, 0.75);
-    box(group, "#796f60", side * 5.7, 2.3, -5.2, 0.14, 4.6, 0.14);
-    box(group, "#796f60", side * 5.45, 4.5, -5.2, 0.6, 0.12, 0.18);
-    box(group, "#ffe4a0", side * 5.15, 4.43, -5.2, 0.22, 0.12, 0.25);
-  }
-  return group;
-}
-
-box(scene, "#d4a47b", 0, -0.2, -60, 120, 0.35, 260);
-box(scene, "#696d67", 0, 0, -60, 9.4, ROAD_SURFACE_Y * 2, 260);
-for (const side of [-1, 1]) {
-  box(scene, "#e4c4a0", side * 5.2, 0.13, -60, 1, 0.25, 260);
-  box(scene, "#ead9b9", side * 4.52, 0.05, -60, 0.12, 0.03, 260);
-}
+const ground = box(scene, "#c6c2b1", 0, -0.2, -60, 400, 0.35, 300);
+const curvedRoad = createCurvedRoad(scene);
+const underpassGround = createUnderpassGround(scene);
+for (const strip of underpassGround) strip.mesh.visible = false;
+const sceneryHelpers = { box, material };
 
 const movingScenery = [];
 for (let i = 0; i < 10; i++) {
-  const block = createBlock(i);
+  const block = createCityBlock(i, sceneryHelpers);
   block.position.z = 15 - i * 15;
   scene.add(block);
-  movingScenery.push({ object: block, length: 150 });
+  movingScenery.push({ object: block, length: 150, cityBlock: true });
 }
 for (let i = 0; i < 20; i++) {
   const lines = new THREE.Group();
@@ -273,20 +245,13 @@ for (let i = 0; i < 20; i++) {
   scene.add(lines);
   movingScenery.push({ object: lines, length: 150 });
 }
-for (let i = 0; i < 8; i++) {
-  const mountain = new THREE.Mesh(
-    new THREE.ConeGeometry(13 + i % 3 * 3, 17 + i % 3 * 4, 5),
-    material(i % 2 ? "#cb8d75" : "#d99f80")
-  );
-  mountain.position.set((i - 3.5) * 17, 5, -115 - (i % 2) * 8);
-  mountain.rotation.y = i;
-  scene.add(mountain);
-}
-
 const vehicleHelpers = { box, disk, material, createCar };
 const player = createCar(carColor);
+const playerHeadlights = createHeadlightBeams(player);
+playerHeadlights.visible = false;
 player.position.z = PLAYER_Z;
 scene.add(player);
+const speedEffects = createSpeedEffects(scene);
 audio.setListener(player);
 colorInput.addEventListener("input", () => {
   carColor = colorInput.value;
@@ -317,10 +282,101 @@ let memeSpawned = false;
 let overtaker = null;
 let overtakeTimer = 8;
 let signal = null;
+let intersection = null;
+let crossTraffic = null;
 let signalTimer = 4;
 let pursuit = null;
 let keyAccelerating = false;
 let onlineRun = null;
+let landmark = null;
+let previousLandmark = null;
+let nextLandmarkDistance = 0;
+const longRoadLandmarks = ["puente-elevado", "sentido-contrario", "desnivel"];
+const leftLandmarks = ["edificio-colosio", "edificio-solidaridad", "plaza-bicentenario",
+  "parque-madero", "centro-ecologico", "carcamo", "la-sauceda"];
+
+function resetLandmarks() {
+  if (landmark) {
+    audio.stopEmitter(landmark);
+    scene.remove(landmark);
+    disposeLandmark(landmark);
+  }
+  landmark = null;
+  previousLandmark = null;
+  nextLandmarkDistance = 0;
+  for (const item of movingScenery) {
+    if (item.cityBlock) for (const frontage of Object.values(item.object.userData.sides)) {
+      frontage.visible = true;
+      frontage.position.x = 0;
+    }
+    if (item.cityBlock) for (const background of Object.values(item.object.userData.background)) {
+      background.visible = true;
+      background.position.x = 0;
+    }
+    if (item.cityBlock) item.object.userData.infill.visible = false;
+  }
+}
+
+function updateLandmarks(travel, dt) {
+  if (landmark) {
+    landmark.position.z += travel;
+    if (landmark.position.z > (longRoadLandmarks.includes(previousLandmark) ? 170 : previousLandmark === "gobierno" ? 85 : 45)) {
+      audio.stopEmitter(landmark);
+      scene.remove(landmark);
+      disposeLandmark(landmark);
+      landmark = null;
+      nextLandmarkDistance = distance + 130 + Math.random() * 100;
+    }
+  }
+  if (!landmark && distance >= nextLandmarkDistance) {
+    previousLandmark = chooseLandmark(previousLandmark, Math.random, signal ? longRoadLandmarks : []);
+    landmark = createLandmark(previousLandmark, vehicleHelpers, {
+      bridgeIncident: shouldCreateBridgeIncident(previousLandmark),
+      oncoming: Math.random() < 0.5
+    });
+    landmark.position.z = longRoadLandmarks.includes(previousLandmark) ? -235 :
+      previousLandmark === "gobierno" ? -155 : -120;
+    scene.add(landmark);
+  }
+  if (landmark) {
+    updateBridgeTraffic(landmark, dt);
+    updateBridgeIncident(landmark, landmark.position.z);
+    const incident = landmark.userData.bridgeIncident;
+    if (incident && !incident.soundPlayed && landmark.position.z >= -56) {
+      incident.soundPlayed = true;
+      audio.effect("crash", 0, landmark);
+    }
+  }
+  for (const item of movingScenery) {
+    if (!item.cityBlock) continue;
+    const crossingNearby = (intersection && Math.abs(item.object.position.z - intersection.position.z) < 22) ||
+      (landmark && previousLandmark === "desnivel" && Math.abs(item.object.position.z - landmark.position.z) < 24);
+    const nearby = landmark && Math.abs(item.object.position.z - landmark.position.z) <=
+      (previousLandmark === "gobierno" ? 55 : leftLandmarks.includes(previousLandmark) || previousLandmark === "metrocentro" ? 35 : 24);
+    const bothSides = previousLandmark === "gobierno" || previousLandmark === "hidalgo" || previousLandmark === "rio-sonora";
+    const sideRoadNearby = landmark && ["puente-elevado", "sentido-contrario"].includes(previousLandmark);
+    const sideZ = sideRoadNearby ? item.object.position.z - landmark.position.z : 0;
+    const sideRoadOffset = sideRoadNearby ?
+      1 - THREE.MathUtils.smoothstep(Math.abs(sideZ), 112, 145) : 0;
+    const leftOnly = leftLandmarks.includes(previousLandmark);
+    const bridge = ["2010", "luis-encinas", "puente-elevado", "sentido-contrario", "desnivel"].includes(previousLandmark);
+    const sideRoadWidth = sideRoadNearby ? landmark.userData.sideRoad.width : 0;
+    const sideShift = sideRoadNearby && previousLandmark === "sentido-contrario" ? -sideRoadShift(sideZ) : 0;
+    const offset = -(sideRoadWidth + sideShift) * sideRoadOffset;
+    item.object.userData.sides[-1].position.x = offset;
+    item.object.userData.sides[-1].visible = !crossingNearby && (!nearby || (!bothSides && !leftOnly));
+    item.object.userData.sides[1].visible = !crossingNearby && (!nearby || bridge || leftOnly);
+    item.object.userData.infill.visible = previousLandmark === "sentido-contrario" &&
+      sideRoadNearby && sideRoadOffset > 0 && sideShift > 15 && !crossingNearby;
+    for (const side of [-1, 1]) {
+      const background = item.object.userData.background[side];
+      const landmarkSide = bothSides || (side === -1 ? leftOnly : !leftOnly);
+      const landmarkOffset = nearby && !bridge && landmarkSide ? side * 12 : 0;
+      background.position.x = (side === -1 ? offset : 0) + landmarkOffset;
+      background.visible = !crossingNearby;
+    }
+  }
+}
 
 function saveOnlineRun(outcome) {
   const handle = onlineRun;
@@ -338,7 +394,7 @@ function releaseDrivingInput() {
   }
 }
 
-function updateDrivingEvents(dt, speed) {
+function updateDrivingEvents(dt, speed, previousPlayerX) {
   if (pursuit) {
     updatePursuit(pursuit, dt, player.position.x, PLAYER_Z);
     if (pursuit.remaining === 0) {
@@ -347,37 +403,78 @@ function updateDrivingEvents(dt, speed) {
       pursuit = null;
     }
   }
-  if (!signal && !pursuit) {
+  if (!signal && !pursuit && !(weather.raining && !memeSpawned) &&
+      !(landmark && longRoadLandmarks.includes(previousLandmark))) {
     signalTimer -= dt;
-    if (signalTimer <= 0) {
+    if (signalTimer <= 0 && !overtaker) {
       signal = createSignal(getRunSpeed(distance), PLAYER_Z, vehicleHelpers);
+      signal.hasCrossTraffic = Math.random() < 0.6;
+      signal.crossTrafficStarted = false;
       scene.add(signal.object);
+      intersection = createIntersection(vehicleHelpers);
+      intersection.position.z = signal.object.position.z;
+      scene.add(intersection);
     }
   }
   if (signal) {
+    const previousZ = signal.object.position.z;
     if (updateSignal(signal, dt, speed, PLAYER_Z) === "violation") {
       pursuit = createPursuit(createPatrol(vehicleHelpers), player.position.x, PLAYER_Z);
       scene.add(pursuit.object);
     }
+    intersection.position.z = signal.object.position.z;
+    if (signal.hasCrossTraffic && !signal.crossTrafficStarted && signal.object.position.z >= -80) {
+      const kind = Math.random() < 0.35 ? "bus" : "car";
+      const vehicle = kind === "bus" ? createBus(vehicleHelpers) : createCar("#8ba8ae");
+      const maxApproachSpeed = drivingSpeed(getRunSpeed(distance + 120), true);
+      crossTraffic = createCrossTraffic(vehicle, kind, Math.random() < 0.5 ? -1 : 1,
+        signal.object.position.z, PLAYER_Z, maxApproachSpeed);
+      intersection.add(crossTraffic.object);
+      signal.crossTrafficStarted = true;
+    }
+    if (crossTraffic) {
+      const previousX = crossTraffic.object.position.x;
+      updateCrossTraffic(crossTraffic, dt);
+      if (collidesWithCrossTraffic(crossTraffic, previousX, previousZ, signal.object.position.z,
+        previousPlayerX, player.position.x, PLAYER_Z)) {
+        finish("crossing");
+        return;
+      }
+    }
     if (signal.object.position.z > 30) {
       scene.remove(signal.object);
+      scene.remove(intersection);
       signal = null;
+      intersection = null;
+      crossTraffic = null;
       signalTimer = 16 + Math.random() * 8;
     }
   }
   const chasing = pursuit && pursuit.remaining > 0;
   pursuitStatus.hidden = !chasing;
   if (chasing) pursuitStatus.textContent = `PERSECUCIÓN · ${Math.ceil(pursuit.remaining)} s`;
-  camera.position.lerp(new THREE.Vector3(0, chasing ? 9 : 7.5, chasing ? 22 : 15), Math.min(1, dt * 4));
-  camera.lookAt(0, 0.5, -12);
 }
 
 function updateSky(dt, speed) {
-  scene.background.copy(drySky).lerp(rainySky, weather.intensity);
+  const atmosphere = getAtmosphere(runTime, weather.intensity);
+  scene.background.copy(atmosphere.sky);
   scene.fog.color.copy(scene.background);
-  sunlight.intensity = 2.5 - weather.intensity * 1.6;
-  ambientLight.intensity = 2.2 - weather.intensity * 0.6;
-  updateRainVisuals(rainVisuals, weather.intensity, dt, speed);
+  sunlight.intensity = atmosphere.sun;
+  ambientLight.intensity = atmosphere.ambient;
+  playerHeadlights.visible = atmosphere.night > 0.3;
+  const lamp = material("#fff3ad");
+  lamp.emissive.set("#d6a64d");
+  lamp.emissiveIntensity = atmosphere.night * 1.4;
+  const windows = material("#718f9a");
+  windows.emissive.set("#a27340");
+  windows.emissiveIntensity = atmosphere.night * 0.7;
+  const streetGlow = material("#f5d580");
+  streetGlow.transparent = true;
+  streetGlow.depthWrite = false;
+  streetGlow.opacity = atmosphere.night * 0.3;
+  updateCampanaBackdrop(campana, distance, atmosphere.night);
+  updateSkyVisuals(skyVisuals, runTime, weather.intensity, atmosphere.night);
+  updateRainVisuals(rainVisuals, weather.intensity, dt, speed, atmosphere.night);
 }
 
 function hideControlHint() {
@@ -392,6 +489,7 @@ function resize() {
   if (!width || !height) return;
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
+  camera.fov = verticalFovForAspect(camera.aspect);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(canvas);
@@ -415,12 +513,16 @@ function clearObstacles() {
   overtaker = null;
   if (signal) scene.remove(signal.object);
   signal = null;
+  if (intersection) scene.remove(intersection);
+  intersection = null;
+  crossTraffic = null;
   if (pursuit) {
     audio.stopEmitter(pursuit.object);
     scene.remove(pursuit.object);
   }
   pursuit = null;
   releaseDrivingInput();
+  resetSpeedEffects(speedEffects);
   pursuitStatus.hidden = true;
   camera.position.set(0, 7.5, 15);
   camera.lookAt(0, 0.5, -12);
@@ -428,6 +530,7 @@ function clearObstacles() {
 
 function start() {
   clearObstacles();
+  resetLandmarks();
   hideControlHint();
   controlHint.hidden = false;
   controlHintTimer = setTimeout(hideControlHint, 3000);
@@ -462,6 +565,7 @@ function showMenu() {
   hideControlHint();
   lastTime = null;
   clearObstacles();
+  resetLandmarks();
   weather = createWeather();
   updateSky(0, 0);
   player.position.x = 0;
@@ -476,6 +580,7 @@ function finish(obstacleType) {
   saveOnlineRun("crash");
   playing = false;
   releaseDrivingInput();
+  resetSpeedEffects(speedEffects);
   pursuitStatus.hidden = true;
   audio.stop();
   audio.effect("crash");
@@ -507,26 +612,31 @@ function update(dt) {
   gameInterface.classList.toggle("accelerating", accelerating);
   const speed = drivingSpeed(baseSpeed, accelerating);
   runTime += dt;
-  const weatherTransition = updateWeather(weather, dt, runTime);
+  const crossingActive = signal && signal.hasCrossTraffic && signal.object.position.z < PLAYER_Z + 15;
+  const weatherTransition = updateWeather(weather, dt, runTime, Math.random, !crossingActive);
   if (weatherTransition === "started") memeSpawned = false;
   updateSky(dt, speed);
   distance += speed * dt;
   scoreElement.textContent = `${Math.floor(distance)} m`;
   const deltaX = LANES[lane] - player.position.x;
+  const previousPlayerX = player.position.x;
   player.position.x += deltaX * Math.min(1, dt * 10);
   player.rotation.z = -deltaX * 0.045;
-  updateDrivingEvents(dt, speed);
+  updateDrivingEvents(dt, speed, previousPlayerX);
+  if (!playing) return;
+  updateSpeedEffects(speedEffects, dt, accelerating, player, Boolean(pursuit), camera);
   audio.tick(dt, weather.raining, pursuit && pursuit.remaining > 0 ? pursuit.object : null);
   for (const item of movingScenery) {
     item.object.position.z += speed * dt;
     if (item.object.position.z > 22) item.object.position.z -= item.length;
   }
+  updateLandmarks(speed * dt, dt);
 
   spawnTimer -= dt;
-  if (spawnTimer <= 0) {
+  const crossingZone = signal && signal.hasCrossTraffic && signal.object.position.z < PLAYER_Z + 15;
+  if (spawnTimer <= 0 && !crossingZone) {
     const reservedLane = overtaker && overtaker.object.position.z > PLAYER_Z - 4 ? overtaker.escapeLane : null;
-    const memeAvailable = !memeSpawned && weather.remaining > 100 / speed + 2;
-    const { type, firstLane } = chooseHazard(Math.random, weather.raining, reservedLane, memeAvailable);
+    const { type, firstLane } = chooseHazard(Math.random, weather.raining, reservedLane, !memeSpawned);
     const colors = ["#7da9a2", "#dbbd8c", "#b98176", "#9397b1"];
     let obstacle;
     if (type === "car" || type === "bus") {
@@ -584,7 +694,7 @@ function update(dt) {
   });
   if (!playing) return;
   overtakeTimer -= dt;
-  if (!overtaker && overtakeTimer <= 0) {
+  if (!overtaker && overtakeTimer <= 0 && !crossingZone) {
     const plan = planOvertake(obstacles, PLAYER_Z, speed);
     if (plan) {
       overtaker = createOvertaker(Math.random() < 0.35 ? createBus(vehicleHelpers) : createCar("#658eb0"), plan);
@@ -623,7 +733,54 @@ function update(dt) {
 function frame(time) {
   if (playing && lastTime !== null) update(Math.min((time - lastTime) / 1000, 0.05));
   lastTime = playing ? time : null;
-  renderer.render(scene, camera);
+  const incidentZ = landmark?.userData.bridgeIncident ? landmark.position.z : -Infinity;
+  const incidentView = THREE.MathUtils.smoothstep(incidentZ, -120, -95) *
+    (1 - THREE.MathUtils.smoothstep(incidentZ, -30, -10));
+  const cameraRotation = camera.quaternion.clone();
+  const cameraFov = camera.fov;
+  if (incidentView > 0) {
+    camera.fov = cameraFov + 13 * incidentView * Math.min(camera.aspect, 1);
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0.5 + 2.5 * incidentView, -12);
+  }
+  const bridgeCenter = landmark && previousLandmark === "puente-elevado" ? landmark.position.z : null;
+  const underpassCenter = landmark && previousLandmark === "desnivel" ? landmark.position.z : null;
+  const elevation = z => bridgeElevation(z, bridgeCenter) + underpassElevation(z, underpassCenter);
+  ground.visible = underpassCenter === null;
+  for (const strip of underpassGround) strip.mesh.visible = underpassCenter !== null;
+  if (underpassCenter !== null) updateCurvedRoad(underpassGround, distance);
+  updateCurvedRoad(curvedRoad, distance, elevation);
+  const curvedObjects = [
+    ...movingScenery.map(item => item.object),
+    ...obstacles.map(obstacle => obstacle.object),
+    ...speedEffects.trails.map(trail => trail.mesh),
+    landmark, overtaker?.object, signal?.object, intersection, pursuit?.object
+  ];
+  const roadObjects = [
+    ...movingScenery.filter(item => !item.cityBlock).map(item => item.object),
+    ...obstacles.map(obstacle => obstacle.object),
+    ...speedEffects.trails.map(trail => trail.mesh),
+    overtaker?.object, signal?.object, intersection, pursuit?.object, player
+  ];
+  const rainVisible = rainVisuals.rain.visible;
+  const cloudsVisible = rainVisuals.clouds.visible;
+  if (underpassCenter !== null && Math.abs(camera.position.z - underpassCenter) < 14 &&
+      underpassElevation(PLAYER_Z, underpassCenter) < -8) {
+    rainVisuals.rain.visible = false;
+    rainVisuals.clouds.visible = false;
+  }
+  try {
+    renderOnElevation(() => renderOnCurve(renderer, scene, camera, distance, curvedObjects), elevation,
+      roadObjects, [camera, rainVisuals.rain, rainVisuals.clouds]);
+  } finally {
+    rainVisuals.rain.visible = rainVisible;
+    rainVisuals.clouds.visible = cloudsVisible;
+  }
+  if (incidentView > 0) {
+    camera.quaternion.copy(cameraRotation);
+    camera.fov = cameraFov;
+    camera.updateProjectionMatrix();
+  }
   requestAnimationFrame(frame);
 }
 
@@ -678,4 +835,5 @@ document.addEventListener("visibilitychange", () => {
   releaseDrivingInput();
   void audio.setVisible(!document.hidden);
 });
+updateSky(0, 0);
 requestAnimationFrame(frame);

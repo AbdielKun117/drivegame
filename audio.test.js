@@ -79,7 +79,7 @@ test("muting effects stops rain and meme voices while a final recorded crash sti
   const { audio } = audioFixture(t);
   await audio.start();
   audio.tick(0.05, true);
-  await audio.recordedEffect("voice-1");
+  await audio.recordedEffect("voice-5");
   audio.setSettings({ music: false, effects: false });
   assert.ok(audio.context.sources.every(source => source.stopped));
   await audio.recordedEffect("horn");
@@ -101,22 +101,24 @@ test("a failed audio download is reported rather than replaced by a synthetic so
   assert.equal(audio.context.sources.length, 0);
 });
 
-test("each supplied voice can be randomly chosen and delayed without surviving a menu return", async t => {
+test("the two selected stranded-woman voices can be chosen and stopped on menu return", async t => {
   const { audio } = audioFixture(t);
   await audio.start();
-  for (const roll of [0.08, 0.25, 0.42, 0.58, 0.75, 0.92]) {
+  for (const roll of [0, 0.99]) {
     audio.playVoice(1.6, () => roll);
     await Promise.resolve();
     await Promise.resolve();
   }
   assert.deepEqual(audio.context.sources.map(source => source.buffer.url.split("/").at(-1)),
-    ["voice-1.mp3", "voice-2.mp3", "voice-3.mp3", "voice-4.mp3", "voice-5.mp3", "voice-6.mp3"]);
+    ["voice-5.mp3", "voice-6.mp3"]);
+  const downloaded = globalThis.fetch.mock.calls.map(call => call.arguments[0]);
+  assert.ok(downloaded.every(url => !/\/voice-[1234]\.mp3$/.test(url)));
   assert.ok(audio.context.sources.every(source => source.startTime === 1.6));
   audio.stop();
   assert.ok(audio.context.sources.every(source => source.stopped));
 });
 
-test("overtaking traffic uses only its two dedicated voices, not the six woman's voices", async t => {
+test("overtaking traffic uses only its two dedicated voices, not the woman's voices", async t => {
   const { audio } = audioFixture(t);
   await audio.start();
   for (const roll of [0, 0.99]) {

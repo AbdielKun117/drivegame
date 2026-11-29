@@ -9,20 +9,12 @@ const RECORDINGS = {
   regional: new URL("./assets/audio/regional-music.mp3", import.meta.url).href,
   chase: new URL("./assets/audio/chase-music.mp3", import.meta.url).href,
   siren: new URL("./assets/audio/police-siren.mp3", import.meta.url).href,
-  "voice-1": new URL("./assets/audio/voice-1.mp3", import.meta.url).href,
-  "voice-2": new URL("./assets/audio/voice-2.mp3", import.meta.url).href,
-  "voice-3": new URL("./assets/audio/voice-3.mp3", import.meta.url).href,
-  "voice-4": new URL("./assets/audio/voice-4.mp3", import.meta.url).href,
   "voice-5": new URL("./assets/audio/voice-5.mp3", import.meta.url).href,
   "voice-6": new URL("./assets/audio/voice-6.mp3", import.meta.url).href,
   "overtake-voice-1": new URL("./assets/audio/overtake-voice-1.mp3", import.meta.url).href,
   "overtake-voice-2": new URL("./assets/audio/overtake-voice-2.mp3", import.meta.url).href
 };
 const VOICES = [
-  { name: "voice-1", duration: 1.8 },
-  { name: "voice-2", duration: 3.24 },
-  { name: "voice-3", duration: 5.15 },
-  { name: "voice-4", duration: 2.69 },
   { name: "voice-5", duration: 2.12 },
   { name: "voice-6", duration: 1.72 }
 ];
@@ -349,10 +341,6 @@ export class GameAudio {
     switch (name) {
       case "horn":
       case "crash":
-      case "voice-1":
-      case "voice-2":
-      case "voice-3":
-      case "voice-4":
       case "voice-5":
       case "voice-6":
       case "overtake-voice-1":

@@ -149,7 +149,7 @@ test("forming sinkholes and sewage only collide within their growing surface", (
   }
 });
 
-test("a run accelerates to a cap and progressively spawns substantially more objects", () => {
+test("a run grows harder gradually while keeping fewer, more widely spaced obstacles", () => {
   let distance = 0;
   let timer = 0.8;
   let previousSpeed = getRunSpeed(0);
@@ -168,11 +168,11 @@ test("a run accelerates to a cap and progressively spawns substantially more obj
     }
     previousSpeed = speed;
   }
-  assert.ok(firstSpawns >= 9, `Too few initial objects: ${firstSpawns}`);
-  assert.ok(lastSpawns >= 17, `Too few late objects: ${lastSpawns}`);
-  assert.ok(lastSpawns >= firstSpawns + 5);
-  assert.ok(nextSpawnDelay(previousSpeed) * previousSpeed < nextSpawnDelay(getRunSpeed(0)) * getRunSpeed(0),
-    "Late objects should also be physically closer together");
+  assert.ok(firstSpawns >= 7 && firstSpawns <= 8, `Unexpected initial objects: ${firstSpawns}`);
+  assert.ok(lastSpawns >= 11 && lastSpawns <= 13, `Unexpected late objects: ${lastSpawns}`);
+  assert.ok(lastSpawns >= firstSpawns + 3);
+  assert.ok(nextSpawnDelay(previousSpeed) * previousSpeed >= 40);
+  assert.ok(getRunSpeed(1400) < MAX_SPEED);
   assert.equal(getRunSpeed(distance + 10000), previousSpeed);
 });
 
@@ -309,10 +309,18 @@ test("dry weather can produce a smoking car trapped in a pothole", () => {
   disposeRoadHazard(hazard);
 });
 
-test("the flooded meme car appears only in rain and can be excluded after its first appearance", () => {
-  assert.equal(chooseHazard(() => 0.875, true).type, "meme-car");
-  assert.notEqual(chooseHazard(() => 0.875, true, null, false).type, "meme-car");
-  for (let i = 0; i < 100; i++) assert.notEqual(chooseHazard(() => i / 100, false).type, "meme-car");
+test("the flooded meme car is prioritized once in rain without occupying the reserved lane", () => {
+  for (const reservedLane of [null, 0, 1, 2]) {
+    for (const roll of [0, 0.5, 0.999]) {
+      const selected = chooseHazard(() => roll, true, reservedLane, true);
+      assert.equal(selected.type, "meme-car");
+      assert.notEqual(selected.firstLane, reservedLane);
+    }
+  }
+  for (let i = 0; i < 100; i++) {
+    assert.notEqual(chooseHazard(() => i / 100, true, null, false).type, "meme-car");
+    assert.notEqual(chooseHazard(() => i / 100, false, null, true).type, "meme-car");
+  }
   const hazard = createRoadHazard("meme-car", 1, helpers, () => 0.5);
   hazard.object.position.z = 3;
   assert.equal(collidesWithHazard(hazard, 0, 3), true);

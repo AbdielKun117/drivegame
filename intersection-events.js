@@ -8,6 +8,75 @@ const lampMaterials = {
   off: new THREE.MeshBasicMaterial({ color: "#242c29" })
 };
 
+export function addCrossStreetSurroundings(object, { box }, halfRoadWidth = 5) {
+  const colors = ["#d0c3b9", "#c5d5d4", "#e7d8c3", "#9eb2bc"];
+  for (const zSide of [-1, 1]) {
+    for (const xSide of [-1, 1]) {
+      box(object, "#d4d1c5", xSide * 27.85, 0.1, zSide * (halfRoadWidth + 0.6), 44.3, 0.2, 1.2);
+      for (let row = 0; row < 3; row++) {
+        const x = xSide * (14 + row * 13);
+        const z = zSide * (halfRoadWidth + 6.5);
+        const height = 4.5 + (row % 2) * 1.3;
+        box(object, colors[(row + (xSide + 1) / 2) % colors.length], x, height / 2, z, 11, height, 10);
+        box(object, "#ecece7", x, height + 0.1, z, 11.2, 0.2, 10.2);
+        for (const dx of [-3, 0, 3]) {
+          box(object, "#718f9a", x + dx, height * 0.6, z - zSide * 5.03, 1.4, 1.2, 0.06);
+        }
+      }
+    }
+  }
+}
+
+export function createIntersection(helpers) {
+  const object = new THREE.Group();
+  helpers.box(object, "#596169", 0, 0.045, 0, 100, 0.02, 10);
+  addCrossStreetSurroundings(object, helpers);
+  for (const z of [-5, 5]) {
+    for (let x = -4; x <= 4; x += 2) {
+      helpers.box(object, "#edece4", x, 0.065, z, 0.9, 0.02, 0.8);
+    }
+  }
+  return object;
+}
+
+export function createCrossTraffic(object, kind, direction, signalZ, playerZ, maxApproachSpeed) {
+  if (!["car", "bus"].includes(kind) || ![-1, 1].includes(direction) ||
+      !Number.isFinite(signalZ) || !Number.isFinite(playerZ) || !Number.isFinite(maxApproachSpeed) || maxApproachSpeed <= 0) {
+    throw new Error("Vehículo o dirección de cruce no válido.");
+  }
+  const size = object.userData.vehicleSize ?? { width: 1.85, depth: 3.3 };
+  const firstContactDistance = playerZ - signalZ - (size.width / 2 + 1.4) * 0.8;
+  if (firstContactDistance <= 0) throw new Error("La intersección está demasiado cerca para iniciar el cruce.");
+  const targetX = kind === "bus" ? 4.4 : 2.4;
+  const speed = (11.5 + targetX) * maxApproachSpeed / firstContactDistance;
+  object.position.x = -direction * 11.5;
+  object.rotation.y = -direction * Math.PI / 2;
+  return { object, kind, direction, speed, width: size.depth, depth: size.width };
+}
+
+export function updateCrossTraffic(crossing, dt) {
+  crossing.object.position.x += crossing.direction * crossing.speed * dt;
+  crossing.object.visible = Math.abs(crossing.object.position.x) < 16;
+}
+
+function contactInterval(start, end, radius) {
+  const delta = end - start;
+  if (Math.abs(delta) < 1e-9) return Math.abs(start) < radius ? [0, 1] : null;
+  const a = (-radius - start) / delta;
+  const b = (radius - start) / delta;
+  const first = Math.max(0, Math.min(a, b));
+  const last = Math.min(1, Math.max(a, b));
+  return first <= last ? [first, last] : null;
+}
+
+export function collidesWithCrossTraffic(crossing, oldX, oldZ, z, oldPlayerX, playerX, playerZ) {
+  const halfWidth = (crossing.width / 2 + 0.7) * 0.8;
+  const halfDepth = (crossing.depth / 2 + 1.4) * 0.8;
+  const x = contactInterval(oldX - oldPlayerX, crossing.object.position.x - playerX, halfWidth);
+  const depth = contactInterval(oldZ - playerZ, z - playerZ, halfDepth);
+  return Boolean(x && depth && Math.max(x[0], depth[0]) <= Math.min(x[1], depth[1]));
+}
+
 export function createSignal(speed, playerZ, helpers) {
   const object = new THREE.Group();
   object.position.z = -120;

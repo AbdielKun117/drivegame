@@ -128,8 +128,7 @@ export function planOvertake(obstacles, playerZ, speed, random = Math.random) {
   return { lane, escapeLane: free.find(candidate => candidate !== lane) };
 }
 
-export function createOvertaker(car, plan) {
-  car.position.set(-3 + plan.lane * 3, 0, 44);
+export function createHeadlightBeams(car) {
   const lights = new THREE.Group();
   for (const x of [-0.6, 0.6]) {
     const beam = new THREE.Mesh(beamGeometry, beamMaterial);
@@ -137,6 +136,12 @@ export function createOvertaker(car, plan) {
     lights.add(beam);
   }
   car.add(lights);
+  return lights;
+}
+
+export function createOvertaker(car, plan) {
+  car.position.set(-3 + plan.lane * 3, 0, 44);
+  const lights = createHeadlightBeams(car);
   const vehicle = createTrafficVehicle(car, car.userData.vehicleSize ? "bus" : "car");
   return { ...vehicle, lights, type: "overtaker", escapeLane: plan.escapeLane, targetLane: plan.lane, crashed: false };
 }

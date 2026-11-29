@@ -1,9 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit } from "./intersection-events.js";
+import { createIntersection, createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
 
 const helpers = { box() {} };
+
+test("intersection streets extend into four furnished corners without blocking the road", () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshBasicMaterial();
+  const box = (parent, color, x, y, z, width, height, depth) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(width, height, depth);
+    parent.add(mesh);
+    return mesh;
+  };
+  const intersection = createIntersection({ box });
+  assert.equal(intersection.children[0].scale.x, 100);
+  for (const x of [-14, 14]) {
+    for (const z of [-11.5, 11.5]) {
+      assert.ok(intersection.children.some(child =>
+        child.position.x === x && child.position.z === z && child.scale.y > 4));
+    }
+  }
+  for (const child of intersection.children.filter(mesh => mesh.scale.y > 4)) {
+    const bounds = new THREE.Box3().setFromObject(child);
+    assert.ok(bounds.max.x < -4.7 || bounds.min.x > 4.7);
+    assert.ok(bounds.max.z < -5 || bounds.min.z > 5);
+  }
+  for (const sidewalk of intersection.children.filter(mesh => mesh.scale.y === 0.2)) {
+    const bounds = new THREE.Box3().setFromObject(sidewalk);
+    assert.ok(bounds.max.x <= -5.7 || bounds.min.x >= 5.7);
+  }
+});
 
 test("signals approach in green, flash yellow, and boosting can beat a red crossing at every run speed", () => {
   for (const base of [23, 30, 42]) {
@@ -64,4 +93,40 @@ test("a pursuit follows at a safe distance, alternates beacons, and stops follow
   assert.equal(updatePursuit(pursuit, 0.05, 3, 3), true);
   assert.equal(pursuit.remaining, 0);
   assert.ok(car.position.z > 8);
+});
+
+test("crossing cars and buses remain avoidable even at the maximum possible approach speed", () => {
+  for (const kind of ["car", "bus"]) {
+    for (const direction of [-1, 1]) {
+      for (const maximum of [35, 48, 63]) {
+        const vehicle = new THREE.Group();
+        if (kind === "bus") vehicle.userData.vehicleSize = { width: 2.35, depth: 7.5 };
+        const crossing = createCrossTraffic(vehicle, kind, direction, -77, 3, maximum);
+        let z = -77;
+        let collidable = false;
+        for (let time = 0; time < 5; time += 0.05) {
+          const oldX = vehicle.position.x;
+          const oldZ = z;
+          updateCrossTraffic(crossing, 0.05);
+          z += maximum * 0.05;
+          const blocked = [-3, 0, 3].filter(x =>
+            collidesWithCrossTraffic(crossing, oldX, oldZ, z, x, x, 3));
+          assert.ok(blocked.length < 3, `${kind} blocks all lanes at ${maximum}`);
+          if (blocked.length) {
+            collidable = true;
+            assert.ok(time > 1, `${kind} leaves too little time to react`);
+          }
+        }
+        assert.ok(collidable, `${kind} should be an avoidable obstacle`);
+      }
+    }
+  }
+});
+
+test("crossing collisions account for movement between frames", () => {
+  const vehicle = new THREE.Group();
+  const crossing = createCrossTraffic(vehicle, "car", 1, -77, 3, 63);
+  vehicle.position.x = 0;
+  assert.equal(collidesWithCrossTraffic(crossing, 0, 0, 6, 0, 0, 3), true);
+  assert.equal(collidesWithCrossTraffic(crossing, 0, 0, 6, 3, 3, 3), false);
 });

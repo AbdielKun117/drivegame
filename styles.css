@@ -80,14 +80,16 @@ h1 span { color: #e5713f; }
 .drive-actions { display: grid; justify-items: center; gap: 8px; max-width: calc(100% - 140px); }
 .speed-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .15s ease-out; overflow: hidden; }
 .accelerating .speed-lines { opacity: .75; }
-.speed-lines path { fill: none; stroke: #fffaf2; stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 18 82; animation: speed-streak .45s linear infinite paused; }
+.speed-lines path { fill: none; stroke: #fffaf2; stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 18 82; animation: speed-streak .65s linear infinite paused; }
 .accelerating .speed-lines path { animation-play-state: running; }
-.speed-lines path:nth-child(3n) { animation-delay: -.15s; }
-.speed-lines path:nth-child(3n + 1) { animation-delay: -.3s; }
-@keyframes speed-streak { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
-@media (prefers-reduced-motion: reduce) {
-  .speed-lines { transition: none; }
-  .speed-lines path { animation: none; }
+.speed-lines path:nth-child(4n) { animation-delay: -.16s; }
+.speed-lines path:nth-child(4n + 1) { animation-delay: -.32s; }
+.speed-lines path:nth-child(4n + 2) { animation-delay: -.48s; }
+@keyframes speed-streak {
+  0% { stroke-dashoffset: 18; opacity: 0; }
+  18% { opacity: .8; }
+  75% { opacity: .8; }
+  100% { stroke-dashoffset: -82; opacity: 0; }
 }
 .drive-status { position: absolute; top: max(90px, calc(env(safe-area-inset-top) + 80px)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
 .radio-button { min-height: 44px; border: 1px solid #eadbcc; border-radius: 10px; padding: 8px 12px; background: #fffaf2eb; color: #5a4940; font-size: 11px; font-weight: 800; cursor: pointer; pointer-events: auto; }

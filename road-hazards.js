@@ -8,7 +8,7 @@ const ACTIVATION_DELAY = 0.55;
 const SURFACE_Y = 0.04;
 const HITBOX_SCALE = 0.8;
 const HAZARD_TYPES = ["pothole", "wide-pothole", "sinkhole", "manhole", "sewage", "car", "car", "closed-manhole", "stuck-car-dry", "bus"];
-const RAIN_HAZARDS = ["puddle", "puddle", "puddle-hole", "flooded-sinkhole", "flooded-sinkhole", "sewage", "sewage", "stuck-car", "car", "closed-manhole", "meme-car", "bus"];
+const RAIN_HAZARDS = ["puddle", "puddle", "puddle-hole", "flooded-sinkhole", "flooded-sinkhole", "sewage", "sewage", "stuck-car", "car", "closed-manhole", "bus"];
 const DETAILS = {
   pothole: { width: 2.5, depth: 2.3, cause: "Caíste en un bache." },
   "wide-pothole": { width: 5.5, depth: 3.6, cause: "Caíste en un bache gigante." },
@@ -25,22 +25,22 @@ const DETAILS = {
   "stuck-car-dry": { width: 2.8, depth: 4.2, cause: "Chocaste con un carro atrapado en un bache." },
   "meme-car": { width: 2.8, depth: 4.5, cause: "Chocaste con la camioneta inundada." },
   wreck: { width: 1.85, depth: 3.3, cause: "Chocaste con un carro accidentado." },
-  overtaker: { cause: "Te chocó un carro que venía rebasando desde atrás." }
+  overtaker: { cause: "Te chocó un carro que venía rebasando desde atrás." },
+  crossing: { cause: "Chocaste con un vehículo que cruzaba la intersección." }
 };
 const coverGeometry = new THREE.CylinderGeometry(0.85, 0.85, 0.1, 16);
 const dropletGeometry = new THREE.IcosahedronGeometry(0.12, 0);
 const headGeometry = new THREE.IcosahedronGeometry(0.27, 1);
 const rippleGeometry = new THREE.RingGeometry(0.8, 1, 20);
 
-export function chooseHazard(random = Math.random, raining = false, reservedLane = null, memeAvailable = true) {
+export function chooseHazard(random = Math.random, raining = false, reservedLane = null, requireMeme = false) {
   const availableStarts = type => {
     const span = DETAILS[type].width > 3 ? 2 : 1;
     return Array.from({ length: 4 - span }, (_, lane) => lane).filter(lane =>
       DETAILS[type].passable || reservedLane === null || reservedLane < lane || reservedLane >= lane + span);
   };
-  const candidates = (raining ? RAIN_HAZARDS : HAZARD_TYPES).filter(type =>
-    (type !== "meme-car" || memeAvailable) && availableStarts(type).length);
-  const type = candidates[Math.floor(random() * candidates.length)];
+  const candidates = (raining ? RAIN_HAZARDS : HAZARD_TYPES).filter(type => availableStarts(type).length);
+  const type = raining && requireMeme ? "meme-car" : candidates[Math.floor(random() * candidates.length)];
   const span = DETAILS[type].width > 3 ? 2 : 1;
   const starts = availableStarts(type);
   return { type, firstLane: starts[Math.floor(random() * starts.length)], span };
@@ -48,11 +48,11 @@ export function chooseHazard(random = Math.random, raining = false, reservedLane
 
 export function nextSpawnDelay(speed) {
   const progress = THREE.MathUtils.clamp((speed - START_SPEED) / (MAX_SPEED - START_SPEED), 0, 1);
-  return 1.6 - progress * 0.9;
+  return 1.9 - progress * 0.75;
 }
 
 export function getRunSpeed(distance) {
-  return START_SPEED + (MAX_SPEED - START_SPEED) * THREE.MathUtils.clamp(distance / 1400, 0, 1);
+  return START_SPEED + (MAX_SPEED - START_SPEED) * THREE.MathUtils.clamp(distance / 1900, 0, 1);
 }
 
 export function hazardCause(type) {

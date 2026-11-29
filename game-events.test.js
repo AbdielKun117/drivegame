@@ -25,6 +25,16 @@ test("rain starts probabilistically, lasts longer in long runs, and ends", () =>
   assert.ok(early.nextRoll > 0);
 });
 
+test("rain waits for an active crossing before starting, without consuming a weather roll", () => {
+  const weather = createWeather(() => 0);
+  weather.nextRoll = 0;
+  assert.equal(updateWeather(weather, 2, 20, () => { throw new Error("unexpected roll"); }, false), null);
+  assert.equal(weather.raining, false);
+  assert.equal(updateWeather(weather, 0, 22, () => 0, true), "started");
+  assert.ok(weather.remaining >= 10);
+  assert.equal(updateWeather(weather, weather.remaining, 40, () => 0, false), "ended");
+});
+
 test("overtakes reserve a free escape lane and postpone impossible situations", () => {
   const obstacle = { object: new THREE.Group(), active: true, width: 2.5, depth: 2.3 };
   obstacle.object.position.set(-3, 0, 3 - 42 * 2.1);
