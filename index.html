@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e78b4b">
+  <meta name="apple-mobile-web-app-title" content="Bachenora">
   <title>Bachenora</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="game.js"></script>
 </head>
@@ -18,7 +22,7 @@
             <img class="sonora-silhouette" src="assets/sonora.svg" alt="">
           </div>
           <div class="menu-card">
-            <h1 id="menu-title">Bache<span>nora</span></h1>
+            <h1 id="menu-title"><img class="menu-logo" src="icons/icon-512.png" alt="Bachenora" width="512" height="512"></h1>
             <p class="subtitle">Esquiva el tráfico y sobrevive a los baches en un recorrido por Hermosillo.</p>
             <p class="menu-record">Tu récord <strong id="menu-best">0 m</strong></p>
             <button class="start-button" id="play" type="button">Jugar <span aria-hidden="true">→</span></button>
@@ -34,7 +38,7 @@
               <button class="menu-button" id="player-logout" type="button" hidden>Cerrar sesión</button>
               <p id="player-status" role="status"></p>
               <button class="menu-button" id="player-skip-sync" type="button" hidden>Continuar sin sincronizar</button>
-              <p class="privacy-note">Recibes un apodo automático y puedes cambiarlo sin correo. Invitados y cuentas aparecen en la tabla. Guardamos identidad, partidas, metros y tiempo jugado; solo el apodo y la puntuación son públicos. Vincula tu correo para recuperar tus resultados en otros dispositivos: abre el enlace en este navegador en una hora. Si ya tienes cuenta, se combinan los resultados y se conserva la mejor marca. Sin correo, borrar los datos del navegador crea otro invitado.</p>
+              <p class="privacy-note">Recibes un apodo automático y puedes cambiarlo sin correo. Invitados y cuentas aparecen en la tabla. Guardamos identidad, partidas, metros y tiempo jugado; solo el apodo y la puntuación son públicos. Vincula tu correo para recuperar tus resultados en otros dispositivos: abre el enlace en este dispositivo en una hora, en el navegador o app donde lo solicitaste. Si ya tienes cuenta, se combinan los resultados y se conserva la mejor marca. Sin correo, borrar los datos del navegador o la app crea otro invitado.</p>
             </details>
             <details class="settings" id="leaderboard">
               <summary>Tabla de puntuaciones</summary>
@@ -56,7 +60,6 @@
               <p id="settings-status" role="status" hidden></p>
             </details>
             <p class="menu-instructions">Usa las flechas o desliza para cambiar de carril. Mantén Espacio, el dedo sobre la carretera o el clic izquierdo para acelerar; puedes deslizar sin soltar.</p>
-            <footer>HECHO PARA RODAR <span>✦</span> PROTOTIPO 3D</footer>
           </div>
         </section>
         <div id="game-interface" hidden>

@@ -1,5 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import { PlayerService } from "./player-service.js";
+import { createMobileAuthHandler, MOBILE_AUTH_REDIRECT } from "./mobile-auth.js";
 
 export function setupPlayers() {
   const status = document.getElementById("player-status");
@@ -19,6 +22,8 @@ export function setupPlayers() {
   let registered = false;
   let refreshVersion = 0;
   let runVersion = 0;
+  const nativeAndroid = Capacitor.getPlatform() === "android";
+  let mobileAuthReady = !nativeAndroid;
 
   function report(error, target = status) {
     console.error("No se pudo completar la operacion de jugadores.", error);
@@ -72,15 +77,39 @@ export function setupPlayers() {
     if (!url || !key?.startsWith("sb_publishable_")) {
       throw new Error("Configura VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY");
     }
-    const client = createClient(url, key);
+    const client = createClient(url, key, nativeAndroid
+      ? { auth: { flowType: "pkce", detectSessionInUrl: false } }
+      : {});
     service = new PlayerService(client);
     const linkError = new URLSearchParams(window.location.hash.slice(1)).get("error_description");
     if (linkError) report(new Error(linkError));
     client.auth.onAuthStateChange(() => {
       // Run database requests after the auth callback releases its internal lock.
-      setTimeout(() => { void refreshIdentity().catch(error => report(error)); }, 0);
+      if (mobileAuthReady) setTimeout(() => { void refreshIdentity().catch(error => report(error)); }, 0);
     });
-    void refreshIdentity().catch(error => report(error));
+    if (nativeAndroid) {
+      const handleLink = createMobileAuthHandler(client);
+      const processLink = async link => {
+        if (await handleLink(link)) {
+          await refreshIdentity();
+          status.textContent = "Acceso completado. Tus resultados estan disponibles.";
+        }
+      };
+      void (async () => {
+        try {
+          await App.addListener("appUrlOpen", event => { void processLink(event.url).catch(error => report(error)); });
+          const launch = await App.getLaunchUrl();
+          if (launch?.url) await processLink(launch.url);
+        } catch (error) {
+          report(error);
+        } finally {
+          mobileAuthReady = true;
+        }
+        await refreshIdentity();
+      })().catch(error => report(error));
+    } else {
+      void refreshIdentity().catch(error => report(error));
+    }
     logout.addEventListener("click", async () => {
       logout.disabled = true;
       try {
@@ -108,7 +137,7 @@ export function setupPlayers() {
         await refreshIdentity();
         status.textContent = "Apodo guardado.";
       } else {
-        const redirect = new URL(window.location.pathname, window.location.origin).href;
+        const redirect = nativeAndroid ? MOBILE_AUTH_REDIRECT : new URL(window.location.pathname, window.location.origin).href;
         await service.requestLink(email.value, nickname.value, redirect);
         status.textContent = "Revisa tu correo y abre el enlace en este dispositivo. Si no llega, revisa spam. Espera un minuto antes de reenviar.";
       }

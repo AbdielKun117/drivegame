@@ -336,7 +336,7 @@ export function createLandmark(name, helpers, { bridgeIncident = false, oncoming
   if (name === "zubeldia") auditorium(group, box);
   if (name === "cultura") culturalCenter(group, box, material);
   if (name === "luis-encinas" || name === "2010") createOverpass(group, helpers, name === "2010", name === "2010" && bridgeIncident);
-  if (name === "puente-elevado") createElevatedBridge(group, helpers, oncoming);
+  if (name === "puente-elevado") createElevatedBridge(group, helpers, oncoming, lanes);
   if (name === "sentido-contrario") createSideRoad(group, helpers, { lanes });
   if (name === "desnivel") createUnderpass(group, helpers);
   if (EXTRA_LANDMARKS.includes(name)) createExtraLandmark(name, group, helpers, tree);

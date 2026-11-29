@@ -17,11 +17,17 @@ export function shouldCreateBridgeIncident(name, random = Math.random) {
 }
 
 function addBridgeTraffic(group, helpers, sideRoad = false, oncoming = true, elevated = false, lanes = 1) {
-  let vehicles = sideRoad ? [
-    { object: helpers.createCar("#8ba8ae"), kind: "car", offset: 0 },
-    { object: createBus(helpers, () => 0.9), kind: "bus", offset: 75 },
-    { object: helpers.createCar("#d5b292"), kind: "car", offset: 37.5 },
-    { object: helpers.createCar("#9397b1"), kind: "car", offset: 112.5 }
+  const colors = ["#8ba8ae", "#d5b292", "#9397b1", "#e6e2d9"];
+  const vehicles = sideRoad && (!elevated || oncoming) ? Array.from({ length: lanes * 3 }, (_, i) => ({
+    object: i === 1 ? createBus(helpers, () => 0.9) : helpers.createCar(colors[i % colors.length]),
+    kind: i === 1 ? "bus" : "car",
+    lane: Math.floor(i / 3),
+    offset: (i % 3) * SIDE_ROAD_END * 2 / 3
+  })) : sideRoad ? [
+    { object: helpers.createCar("#8ba8ae"), kind: "car", lane: 0, offset: 0 },
+    { object: createBus(helpers, () => 0.9), kind: "bus", lane: 0, offset: 75 },
+    { object: helpers.createCar("#d5b292"), kind: "car", lane: 0, offset: 37.5 },
+    { object: helpers.createCar("#9397b1"), kind: "car", lane: 0, offset: 112.5 }
   ] : [
     { object: helpers.createCar("#8ba8ae"), kind: "car", offset: 0 },
     { object: createBus(helpers, () => 0.9), kind: "bus", offset: 16.5 },
@@ -30,15 +36,6 @@ function addBridgeTraffic(group, helpers, sideRoad = false, oncoming = true, ele
     { object: helpers.createCar("#e6e2d9"), kind: "car", offset: 66 },
     { object: helpers.createCar("#9397b1"), kind: "car", offset: 82.5 }
   ];
-  if (sideRoad && !elevated) {
-    const colors = ["#8ba8ae", "#d5b292", "#9397b1", "#e6e2d9"];
-    vehicles = Array.from({ length: lanes * 3 }, (_, i) => ({
-      object: i === 1 ? createBus(helpers, () => 0.9) : helpers.createCar(colors[i % colors.length]),
-      kind: i === 1 ? "bus" : "car",
-      lane: Math.floor(i / 3),
-      offset: (i % 3) * SIDE_ROAD_END * 2 / 3
-    }));
-  }
   for (const vehicle of vehicles) {
     const carrier = new THREE.Group();
     vehicle.object.rotation.y = sideRoad ? (oncoming ? Math.PI : 0) : -Math.PI / 2;
@@ -59,13 +56,12 @@ export function updateBridgeTraffic(group, dt) {
       carrier.position.set(THREE.MathUtils.euclideanModulo(traffic.elapsed * 9 + offset, 90) - 45, 0.13, -2);
     } else if (traffic.sideRoad) {
       const direction = traffic.oncoming ? 1 : -1;
-      const end = traffic.elevated ? 75 : SIDE_ROAD_END;
-      const z = THREE.MathUtils.euclideanModulo(traffic.elapsed * 9 * direction + offset, end * 2) - end;
+      const z = THREE.MathUtils.euclideanModulo(traffic.elapsed * 9 * direction + offset, SIDE_ROAD_END * 2) - SIDE_ROAD_END;
       const elevation = traffic.elevated ? bridgeElevation : () => 0;
       const slope = (elevation(z + 0.1, 0) - elevation(z - 0.1, 0)) / 0.2;
-      const shift = traffic.elevated ? 0 : sideRoadShift(z);
-      const bend = traffic.elevated ? 0 : (sideRoadShift(z + 0.1) - sideRoadShift(z - 0.1)) / 0.2;
-      const x = traffic.elevated ? -7.7 : -5.7 - SIDE_LANE_WIDTH * (lane + 0.5) + shift;
+      const shift = sideRoadShift(z);
+      const bend = (sideRoadShift(z + 0.1) - sideRoadShift(z - 0.1)) / 0.2;
+      const x = -5.7 - group.userData.sideRoad.width / traffic.lanes * (lane + 0.5) + shift;
       carrier.position.set(x, elevation(z, 0) + 0.05, z);
       carrier.rotation.x = -Math.atan(slope);
       carrier.rotation.y = Math.atan(bend);
@@ -197,10 +193,10 @@ export function updateBridgeIncident(group, z) {
 export function createSideRoad(group, helpers, { elevated = false, oncoming = true, lanes = Math.random() < 0.5 ? 2 : 3 } = {}) {
   const { box } = helpers;
   group.userData.curveSections = true;
-  const laneCount = elevated ? 1 : lanes;
-  if (!elevated && ![2, 3].includes(laneCount)) throw new Error("La vía contraria debe tener dos o tres carriles.");
-  const width = elevated ? 3.8 : laneCount * SIDE_LANE_WIDTH;
-  const end = elevated ? 96 : SIDE_ROAD_END;
+  const laneCount = elevated && !oncoming ? 1 : lanes;
+  if ((oncoming || !elevated) && ![2, 3].includes(laneCount)) throw new Error("La vía contraria debe tener dos o tres carriles.");
+  const width = elevated && !oncoming ? 3.8 : laneCount * SIDE_LANE_WIDTH;
+  const end = SIDE_ROAD_END;
   group.userData.sideRoad = { lanes: laneCount, width, elevated };
   for (let z = -end; z <= end; z += 4) {
     const height = elevated ? bridgeElevation(z, 0) : 0;
@@ -211,20 +207,21 @@ export function createSideRoad(group, helpers, { elevated = false, oncoming = tr
     const section = new THREE.Group();
     section.position.z = z;
     group.add(section);
-    const shift = elevated ? 0 : sideRoadShift(z);
-    const bend = elevated ? 0 : (sideRoadShift(z + 0.1) - sideRoadShift(z - 0.1)) / 0.2;
+    const shift = sideRoadShift(z);
+    const bend = (sideRoadShift(z + 0.1) - sideRoadShift(z - 0.1)) / 0.2;
     const yaw = Math.atan(bend);
     const segmentLength = 4.15 * Math.sqrt(1 + bend * bend);
-    const center = elevated ? -7.7 : -5.7 - width / 2 + shift;
+    const center = -5.7 - width / 2 + shift;
     const sideRoad = box(section, "#596169", center, segmentHeight + 0.04, 0, width, 0.08, segmentLength);
     sideRoad.rotation.x = angle;
     sideRoad.rotation.y = yaw;
     const divider = box(section, oncoming ? "#dfc475" : "#dfded6", -5.7 + shift, segmentHeight + 0.1, 0, 0.18, 0.12, segmentLength);
     divider.rotation.x = angle;
     divider.rotation.y = yaw;
-    if (!elevated && z % 12 === 0) {
+    if (z % 12 === 0) {
       for (let lane = 1; lane < laneCount; lane++) {
-        const marking = box(section, "#eae8db", -5.7 - lane * SIDE_LANE_WIDTH + shift, 0.1, 0, 0.12, 0.025, 3.2);
+        const marking = box(section, "#eae8db", -5.7 - lane * SIDE_LANE_WIDTH + shift, segmentHeight + 0.1, 0, 0.12, 0.025, 3.2);
+        marking.rotation.x = angle;
         marking.rotation.y = yaw;
       }
     }
@@ -239,13 +236,17 @@ export function createSideRoad(group, helpers, { elevated = false, oncoming = tr
         box(section, "#b1b2ac", side * 5.85, height / 2, 0, 0.65, height, 0.8);
       }
     }
-    const outerRail = box(section, "#e5e5df", -9.75, segmentHeight + 0.85, 0, 0.16, 0.12, 4.1);
-    outerRail.rotation.x = angle;
-    box(section, "#d5d6d1", -9.75, height + 0.42, 0, 0.18, 0.85, 0.18);
+    for (const edge of [-5.7 - width + shift, ...(shift < -0.5 ? [-5.7 + shift] : [])]) {
+      const rail = box(section, "#e5e5df", edge, segmentHeight + 0.85, 0, 0.16, 0.12, segmentLength);
+      rail.rotation.x = angle;
+      rail.rotation.y = yaw;
+      box(section, "#d5d6d1", edge, height + 0.42, 0, 0.18, 0.85, 0.18);
+      if (z % 12 === 0 && height > 1) box(section, "#b1b2ac", edge, height / 2, 0, 0.65, height, 0.8);
+    }
   }
   addBridgeTraffic(group, helpers, true, oncoming, elevated, laneCount);
 }
 
-export function createElevatedBridge(group, helpers, oncoming = false) {
-  createSideRoad(group, helpers, { elevated: true, oncoming });
+export function createElevatedBridge(group, helpers, oncoming = false, lanes) {
+  createSideRoad(group, helpers, { elevated: true, oncoming, lanes });
 }

@@ -251,8 +251,11 @@ test("landmark structures leave the driving lanes and traffic signals clear", ()
     assert.ok(section.children.some(child => child.position.z === -92 && child.children.length));
     assert.ok(section.children.some(child => child.position.z === 92 && child.children.length));
   }
-  for (const lanes of [2, 3]) {
-    const section = createLandmark("sentido-contrario", helpers, { lanes });
+  for (const [name, lanes] of [
+    ["sentido-contrario", 2], ["sentido-contrario", 3],
+    ["puente-elevado", 2], ["puente-elevado", 3]
+  ]) {
+    const section = createLandmark(name, helpers, { lanes, oncoming: true });
     const traffic = section.userData.bridgeTraffic;
     assert.equal(section.userData.sideRoad.lanes, lanes);
     assert.equal(traffic.vehicles.length, lanes * 3);
@@ -264,14 +267,27 @@ test("landmark structures leave the driving lanes and traffic signals clear", ()
       const { x, z } = vehicle.carrier.position;
       assert.ok(Math.abs(x - (sideRoadShift(z) - 5.7 - 3.2 * (vehicle.lane + 0.5))) < 1e-8);
       assert.ok(vehicle.object.rotation.y === Math.PI);
+      assert.ok(Math.abs(vehicle.carrier.position.y - (name === "puente-elevado" ? bridgeElevation(z, 0) : 0) - 0.05) < 1e-8);
     }
     assert.ok(section.children.some(child => child.position.z === -112 && child.children.length));
     assert.ok(section.children.some(child => child.position.z === 112 && child.children.length));
+    for (const z of [-112, -80, 0, 80, 112]) {
+      const road = section.children.find(child => child.position.z === z && child.children.length).children[0];
+      assert.ok(Math.abs(road.position.x - (sideRoadShift(z) - 5.7 - lanes * 3.2 / 2)) < 1e-8);
+    }
     updateBridgeTraffic(section, 1);
     for (const vehicle of traffic.vehicles) {
       const { x, z } = vehicle.carrier.position;
       assert.ok(Math.abs(x - (sideRoadShift(z) - 5.7 - 3.2 * (vehicle.lane + 0.5))) < 1e-8);
+      const bend = (sideRoadShift(z + 0.1) - sideRoadShift(z - 0.1)) / 0.2;
+      assert.ok(Math.abs(vehicle.carrier.rotation.y - Math.atan(bend)) < 1e-8);
     }
+  }
+  const oneWayBridge = createLandmark("puente-elevado", helpers, { oncoming: false });
+  assert.equal(oneWayBridge.userData.sideRoad.lanes, 1);
+  for (const vehicle of oneWayBridge.userData.bridgeTraffic.vehicles) {
+    const { x, z } = vehicle.carrier.position;
+    assert.ok(Math.abs(x - (sideRoadShift(z) - 5.7 - oneWayBridge.userData.sideRoad.width / 2)) < 1e-8);
   }
   for (const name of LANDMARKS) {
     const landmark = createLandmark(name, helpers);

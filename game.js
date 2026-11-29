@@ -361,13 +361,12 @@ function updateLandmarks(travel, dt) {
     const leftOnly = leftLandmarks.includes(previousLandmark);
     const bridge = ["2010", "luis-encinas", "puente-elevado", "sentido-contrario", "desnivel"].includes(previousLandmark);
     const sideRoadWidth = sideRoadNearby ? landmark.userData.sideRoad.width : 0;
-    const sideShift = sideRoadNearby && previousLandmark === "sentido-contrario" ? -sideRoadShift(sideZ) : 0;
+    const sideShift = sideRoadNearby ? -sideRoadShift(sideZ) : 0;
     const offset = -(sideRoadWidth + sideShift) * sideRoadOffset;
     item.object.userData.sides[-1].position.x = offset;
     item.object.userData.sides[-1].visible = !crossingNearby && (!nearby || (!bothSides && !leftOnly));
     item.object.userData.sides[1].visible = !crossingNearby && (!nearby || bridge || leftOnly);
-    item.object.userData.infill.visible = previousLandmark === "sentido-contrario" &&
-      sideRoadNearby && sideRoadOffset > 0 && sideShift > 15 && !crossingNearby;
+    item.object.userData.infill.visible = sideRoadNearby && sideRoadOffset > 0 && sideShift > 15 && !crossingNearby;
     for (const side of [-1, 1]) {
       const background = item.object.userData.background[side];
       const landmarkSide = bothSides || (side === -1 ? leftOnly : !leftOnly);
