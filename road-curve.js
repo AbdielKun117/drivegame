@@ -90,11 +90,14 @@ export function renderOnElevation(render, elevation, roadObjects, playerObjects)
   const saved = [];
   for (const object of new Set(roadObjects)) {
     if (!object || !object.parent) continue;
-    const z = object.position.z;
-    const slope = (elevation(z + 0.1) - elevation(z - 0.1)) / 0.2;
-    saved.push([object, object.position.y, object.rotation.x]);
-    object.position.y += elevation(z);
-    object.rotation.x -= Math.atan(slope);
+    const parts = object.userData.curveSections ? object.children : [object];
+    for (const part of parts) {
+      const z = part.position.z + (part === object ? 0 : object.position.z);
+      const slope = (elevation(z + 0.1) - elevation(z - 0.1)) / 0.2;
+      saved.push([part, part.position.y, part.rotation.x]);
+      part.position.y += elevation(z);
+      part.rotation.x -= Math.atan(slope);
+    }
   }
   for (const object of new Set(playerObjects)) {
     if (!object) continue;

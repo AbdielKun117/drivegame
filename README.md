@@ -100,6 +100,8 @@ Los minutos y metros solo suman partidas con final guardado; no incluyen activid
 
 ## Obstáculos y eventos
 
+- **Tramos en reparación:** aparecen al azar y cierran un carril completo durante 50–100 metros, a izquierda, centro o derecha. Incluyen barreras naranjas con flechas, conos, malla, cinta y trabajadores de obras municipales, con variantes de baches, socavón, inundación o desbordamiento. Todo el tramo es peligroso, no solo su entrada. Los carros y camiones evitan la obra con direccionales y pueden quedar accidentados si no tienen salida. Durante la obra se mantienen dos carriles transitables: no se generan otros peligros estáticos, intersecciones ni nuevos rebases; el tráfico normal aparece fuera del carril cerrado.
+
 - Baches irregulares con escombros y variantes con agua; los gigantes abarcan dos carriles.
 - Socavones: aparecen grietas antes de que se abra el hueco.
 - La zona de choque de socavones y desbordamientos crece junto con su superficie visible; no ocupa el tamaño final mientras apenas se está formando. Los tiempos de aparición y los márgenes preventivos de maniobra de los rebases no cambian.

@@ -26,7 +26,8 @@ const DETAILS = {
   "meme-car": { width: 2.8, depth: 4.5, cause: "Chocaste con la camioneta inundada." },
   wreck: { width: 1.85, depth: 3.3, cause: "Chocaste con un carro accidentado." },
   overtaker: { cause: "Te chocó un carro que venía rebasando desde atrás." },
-  crossing: { cause: "Chocaste con un vehículo que cruzaba la intersección." }
+  crossing: { cause: "Chocaste con un vehículo que cruzaba la intersección." },
+  "repair-zone": { cause: "Chocaste con las barreras de un tramo en reparación." }
 };
 const coverGeometry = new THREE.CylinderGeometry(0.85, 0.85, 0.1, 16);
 const dropletGeometry = new THREE.IcosahedronGeometry(0.12, 0);
@@ -317,7 +318,8 @@ export function updateRoadHazard(hazard, dt, speed, playerZ) {
 export function collidesWithHazard(hazard, playerX, playerZ, vehicle = null) {
   const surface = hazard.effects?.hole ?? hazard.effects?.water;
   const halfWidth = (hazard.width / 2 * (surface?.scale.x ?? 1) + (vehicle?.width ?? 1.4) / 2) * HITBOX_SCALE;
-  const halfDepth = (hazard.depth / 2 * (surface?.scale.z ?? 1) + (vehicle?.depth ?? 2.8) / 2) * HITBOX_SCALE;
+  const halfDepth = (hazard.depth / 2 * (surface?.scale.z ?? 1) + (vehicle?.depth ?? 2.8) / 2) *
+    (hazard.type === "repair-zone" ? 1 : HITBOX_SCALE);
   return hazard.active &&
     Math.abs(playerX - hazard.object.position.x) < halfWidth &&
     Math.abs(playerZ - hazard.object.position.z) < halfDepth;

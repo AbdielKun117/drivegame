@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
 import { GameAudio, RADIO_STATIONS } from "./audio.js";
 import { createWeather, updateWeather, createRainVisuals, updateRainVisuals, getAtmosphere } from "./weather.js";
-import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange, createHeadlightBeams } from "./traffic-events.js";
+import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange, updateRepairAvoidance, createHeadlightBeams } from "./traffic-events.js";
+import { chooseRepairZone, createRepairZone, updateRepairZone, disposeRepairZone } from "./repair-zones.js";
 import { createBus, createPatrol } from "./vehicle-models.js";
 import { createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit, createIntersection, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
 import { setupPlayers } from "./player-ui.js";
@@ -288,6 +289,8 @@ let signalTimer = 4;
 let pursuit = null;
 let keyAccelerating = false;
 let onlineRun = null;
+let repairZone = null;
+let nextRepairDistance = 0;
 let landmark = null;
 let previousLandmark = null;
 let nextLandmarkDistance = 0;
@@ -329,7 +332,7 @@ function updateLandmarks(travel, dt) {
     }
   }
   if (!landmark && distance >= nextLandmarkDistance) {
-    previousLandmark = chooseLandmark(previousLandmark, Math.random, signal ? longRoadLandmarks : []);
+    previousLandmark = chooseLandmark(previousLandmark, Math.random, signal || repairZone ? longRoadLandmarks : []);
     landmark = createLandmark(previousLandmark, vehicleHelpers, {
       bridgeIncident: shouldCreateBridgeIncident(previousLandmark),
       oncoming: Math.random() < 0.5
@@ -403,7 +406,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX) {
     }
   }
   if (!signal && !pursuit && !(weather.raining && !memeSpawned) &&
-      !(landmark && longRoadLandmarks.includes(previousLandmark))) {
+      !repairZone && !(landmark && longRoadLandmarks.includes(previousLandmark))) {
     signalTimer -= dt;
     if (signalTimer <= 0 && !overtaker) {
       signal = createSignal(getRunSpeed(distance), PLAYER_Z, vehicleHelpers);
@@ -502,9 +505,11 @@ function clearObstacles() {
   for (const obstacle of obstacles) {
     audio.stopEmitter(obstacle.object);
     scene.remove(obstacle.object);
-    disposeRoadHazard(obstacle);
+    if (obstacle.type === "repair-zone") disposeRepairZone(obstacle);
+    else disposeRoadHazard(obstacle);
   }
   obstacles = [];
+  repairZone = null;
   if (overtaker) {
     audio.stopEmitter(overtaker.object);
     scene.remove(overtaker.object);
@@ -538,6 +543,7 @@ function start() {
   player.rotation.z = 0;
   distance = 0;
   runTime = 0;
+  nextRepairDistance = 180 + Math.random() * 180;
   weather = createWeather();
   memeSpawned = false;
   overtakeTimer = 6 + Math.random() * 5;
@@ -631,11 +637,21 @@ function update(dt) {
   }
   updateLandmarks(speed * dt, dt);
 
+  if (!repairZone && distance >= nextRepairDistance && !signal && !overtaker && !pursuit &&
+      !(landmark && longRoadLandmarks.includes(previousLandmark)) && !(weather.raining && !memeSpawned)) {
+    repairZone = createRepairZone(chooseRepairZone(), { box, disk, material, createCar, createSpeechBubble });
+    repairZone.object.position.z = -155 - repairZone.depth / 2;
+    scene.add(repairZone.object);
+    obstacles.push(repairZone);
+  }
   spawnTimer -= dt;
   const crossingZone = signal && signal.hasCrossTraffic && signal.object.position.z < PLAYER_Z + 15;
   if (spawnTimer <= 0 && !crossingZone) {
     const reservedLane = overtaker && overtaker.object.position.z > PLAYER_Z - 4 ? overtaker.escapeLane : null;
-    const { type, firstLane } = chooseHazard(Math.random, weather.raining, reservedLane, !memeSpawned);
+    const freeLanes = repairZone ? [0, 1, 2].filter(candidate => candidate !== repairZone.firstLane && candidate !== reservedLane) : [];
+    const { type, firstLane } = repairZone ?
+      { type: Math.random() < 0.35 ? "bus" : "car", firstLane: freeLanes[Math.floor(Math.random() * freeLanes.length)] } :
+      chooseHazard(Math.random, weather.raining, reservedLane, !memeSpawned);
     const colors = ["#7da9a2", "#dbbd8c", "#b98176", "#9397b1"];
     let obstacle;
     if (type === "car" || type === "bus") {
@@ -655,9 +671,15 @@ function update(dt) {
     obstacle.object.position.z += speed * dt;
     const wasActive = obstacle.active;
     const wasForming = obstacle.eventTime !== null;
-    updateRoadHazard(obstacle, dt, speed, PLAYER_Z);
+    if (obstacle.type === "repair-zone") updateRepairZone(obstacle, dt);
+    else updateRoadHazard(obstacle, dt, speed, PLAYER_Z);
     const reservedLane = overtaker && overtaker.object.position.z > PLAYER_Z - 4 ? overtaker.escapeLane : null;
-    updateLaneChange(obstacle, dt, player.position.x, PLAYER_Z, obstacles, reservedLane, speed);
+    const avoiding = updateRepairAvoidance(obstacle, dt, player.position.x, PLAYER_Z, obstacles, speed);
+    if (obstacle.crashed && obstacle.type !== "wreck") {
+      obstacle.type = "wreck";
+      audio.effect("crash", 0, obstacle.object);
+    }
+    if (!avoiding) updateLaneChange(obstacle, dt, player.position.x, PLAYER_Z, obstacles, reservedLane, speed);
     if (obstacle.dynamic && !wasForming && obstacle.eventTime !== null && obstacle.effects.hinge) audio.effect("rattle", 0, obstacle.object);
     if (obstacle.dynamic && !wasActive && obstacle.active) {
       audio.effect(obstacle.effects.hole ? "collapse" : obstacle.type === "sewage" ? "overflow" : "open", 0, obstacle.object);
@@ -685,15 +707,19 @@ function update(dt) {
   }
   obstacles = obstacles.filter(obstacle => {
     // Rear traffic still needs to react to hazards the player has passed.
-    if (obstacle.object.position.z <= 50) return true;
+    if (obstacle.object.position.z <= 50 + (obstacle.type === "repair-zone" ? obstacle.depth / 2 : 0)) return true;
     audio.stopEmitter(obstacle.object);
     scene.remove(obstacle.object);
-    disposeRoadHazard(obstacle);
+    if (obstacle.type === "repair-zone") {
+      disposeRepairZone(obstacle);
+      repairZone = null;
+      nextRepairDistance = distance + 250 + Math.random() * 300;
+    } else disposeRoadHazard(obstacle);
     return false;
   });
   if (!playing) return;
   overtakeTimer -= dt;
-  if (!overtaker && overtakeTimer <= 0 && !crossingZone) {
+  if (!overtaker && overtakeTimer <= 0 && !crossingZone && !repairZone) {
     const plan = planOvertake(obstacles, PLAYER_Z, speed);
     if (plan) {
       overtaker = createOvertaker(Math.random() < 0.35 ? createBus(vehicleHelpers) : createCar("#658eb0"), plan);

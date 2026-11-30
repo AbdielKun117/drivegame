@@ -10,7 +10,7 @@ const domeGeometry = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.
 const diskGeometry = new THREE.CircleGeometry(1, 16);
 const roofGeometry = new THREE.ConeGeometry(1, 1, 8);
 
-function mergeFrontage(frontage) {
+export function mergeFrontage(frontage) {
   const byMaterial = new Map();
   frontage.updateMatrixWorld(true);
   frontage.traverse(object => {
