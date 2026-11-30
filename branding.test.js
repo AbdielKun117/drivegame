@@ -32,3 +32,16 @@ test("the app manifest and menu reference valid icons in the requested sizes", a
     assert.equal(icon.type, "image/png");
   }
 });
+
+test("shared links provide a game description and an absolute logo URL", async () => {
+  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const description = "¡Pon a prueba tu habilidad de conducción!";
+  for (const tag of ["name=\"description\"", "property=\"og:description\"", "name=\"twitter:description\""]) {
+    assert.ok(html.includes(`<meta ${tag} content="${description}">`));
+  }
+  assert.match(html, /<meta property="og:title" content="Bachenora">/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/bachenora\.com\/">/);
+  for (const tag of ["property=\"og:image\"", "name=\"twitter:image\""]) {
+    assert.ok(html.includes(`<meta ${tag} content="https://bachenora.com/icons/icon-512.png">`));
+  }
+});
