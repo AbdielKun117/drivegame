@@ -64,6 +64,12 @@ La compilación web (`npm run build`) incluye en el `<head>` el código de AdSen
 
 La app Android se compila por separado con `npm run android:sync`, que excluye ese código. No uses `cap sync android` después de una compilación web normal: copiaría el contenido de `dist` con AdSense. AdMob requiere una integración nativa independiente que todavía no está incluida.
 
+## Privacidad y eliminación de datos
+
+La página pública `https://bachenora.com/privacidad.html` se genera desde `public/privacidad.html` y está enlazada desde el menú. La sección `#eliminar-datos` permite solicitar por correo la eliminación de cuentas y datos, también desde la app. El administrador debe atender las solicitudes, verificar la identidad y eliminar los datos correspondientes en Supabase y con otros proveedores cuando aplique; borrar los datos locales o desinstalar no elimina los del servidor. Revisa también los perfiles de invitado transferidos, las copias de seguridad y los periodos de conservación de los proveedores.
+
+La política describe la configuración actual: actualízala si cambian los servicios, las prácticas de conservación o los anuncios. Define un plazo de conservación y limpieza de invitados y revisa la política y las declaraciones de Seguridad de datos antes de publicar. Para que el enlace funcione en la versión instalada de Android debe incluirse el cambio en una nueva versión de la app; la URL pública debe desplegarse primero.
+
 ## Android
 
 El proyecto usa Capacitor con el identificador `com.bachenora.game`. Incluye los archivos compilados del juego dentro de la app: no descarga el juego de Vercel al abrirlo. Los usuarios, la tabla y los enlaces de correo requieren conexión con Supabase. Si falla la conexión, se puede jugar y conservar el récord local, pero no se sincronizan automáticamente las partidas pendientes.

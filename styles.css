@@ -41,6 +41,7 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
 .player-settings input { font: inherit; width: 62%; min-width: 0; height: 40px; border: 1px solid #eadbcc; border-radius: 6px; padding: 6px 8px; background: #fffaf2; color: #5a4940; }
 .player-settings .menu-button { width: 100%; margin-top: 8px; }
 .privacy-note, #player-status, #leaderboard-status { font-size: 11px; line-height: 1.5; color: #745f52; overflow-wrap: anywhere; }
+.privacy-note a { color: #70402b; }
 #leaderboard-list { padding-left: 24px; }
 #leaderboard-list li { padding: 6px 0; }
 #leaderboard-list li span { display: inline-block; max-width: 65%; overflow-wrap: anywhere; }
