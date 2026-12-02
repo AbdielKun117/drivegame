@@ -58,6 +58,12 @@ La dirección base es `https://akvvzeehnbyuqiwgtbzs.supabase.co`, sin `/rest/v1/
 
 **Conexión con GitHub:** vincular el repositorio no instala automáticamente esta integración ni aloja el juego. Las tablas se versionan como migraciones SQL en `supabase/migrations`. Para despliegues automáticos debes preparar Supabase CLI/configuración y habilitar/configurar la integración de GitHub (directorio de trabajo `.` y rama de producción apropiada). Si aplicas primero el SQL manualmente, sincroniza su historial de migraciones antes de activar despliegues para no intentar crear las mismas tablas dos veces. No subas credenciales de base de datos al repositorio. Esta versión deja la migración preparada, pero no configura por sí sola el despliegue remoto desde GitHub.
 
+## Anuncios web
+
+La compilación web (`npm run build`) incluye en el `<head>` el código de AdSense para verificar y monetizar `bachenora.com`. Después de desplegar la web, verifica el sitio y solicita su revisión en AdSense. La aprobación y la aparición de anuncios dependen de Google y de la configuración de anuncios; el código no crea espacios de anuncios específicos en el juego. Revisa los requisitos de privacidad y consentimiento aplicables antes de mostrar anuncios.
+
+La app Android se compila por separado con `npm run android:sync`, que excluye ese código. No uses `cap sync android` después de una compilación web normal: copiaría el contenido de `dist` con AdSense. AdMob requiere una integración nativa independiente que todavía no está incluida.
+
 ## Android
 
 El proyecto usa Capacitor con el identificador `com.bachenora.game`. Incluye los archivos compilados del juego dentro de la app: no descarga el juego de Vercel al abrirlo. Los usuarios, la tabla y los enlaces de correo requieren conexión con Supabase. Si falla la conexión, se puede jugar y conservar el récord local, pero no se sincronizan automáticamente las partidas pendientes.
@@ -73,7 +79,7 @@ En Android Studio, espera a que Gradle sincronice y ejecuta la app en un disposi
 
 Para habilitar los enlaces de acceso de Android, añade `com.bachenora.game://login-callback` en **Supabase → Authentication → URL Configuration → Redirect URLs**, además de las URL web existentes. El acceso móvil usa un código PKCE y debe completarse en la misma app que solicitó el correo. Comprueba el enlace real, la transferencia del invitado y el ranking en un dispositivo antes de publicar; la sesión y el récord local de la web no se copian solos a la app.
 
-Para Play Store, crea la aplicación como juego gratuito en Play Console con el mismo identificador, completa la ficha y las declaraciones de privacidad, y genera un **Android App Bundle (AAB) firmado** desde Android Studio. Conserva la clave de firma de forma segura fuera del repositorio. Primero usa una pista de pruebas; las cuentas personales creadas después del 13 de noviembre de 2023 deben cumplir los requisitos de prueba cerrada de Google antes de solicitar acceso a producción. Esta versión todavía no incorpora AdMob ni anuncios; intégralos y prueba sus requisitos y consentimiento antes de declararlos en Play Console.
+Para Play Store, crea la aplicación como juego gratuito en Play Console con el mismo identificador, completa la ficha y las declaraciones de privacidad, y genera un **Android App Bundle (AAB) firmado** desde Android Studio. Conserva la clave de firma de forma segura fuera del repositorio. Primero usa una pista de pruebas; las cuentas personales creadas después del 13 de noviembre de 2023 deben cumplir los requisitos de prueba cerrada de Google antes de solicitar acceso a producción. La app todavía no incorpora AdMob ni anuncios; intégralos y prueba sus requisitos y consentimiento antes de declararlos en Play Console.
 
 ### Consultar el uso (solo administrador)
 
