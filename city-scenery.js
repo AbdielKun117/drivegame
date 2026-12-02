@@ -68,6 +68,8 @@ export function createCityBlock(index, { box, material }) {
       box(frontage, "#718f9a", x - side * 3.02, height * 0.62, z, 0.05, 1.3, 1.5);
       box(frontage, "#f1f0e9", x - side * 3.05, height * 0.38, z, 0.08, 0.1, 1.7);
     }
+    box(frontage, ["#a65146", "#d4a654", "#547c88", "#9d7567"][index % 4],
+      side * 6.85, 3.5, 0, 0.18, 0.8, 5);
     box(frontage, "#65747b", side * 5.95, 2.8, -5.5, 0.12, 5.6, 0.12);
     box(frontage, "#65747b", side * 5.65, 5.5, -5.5, 0.7, 0.12, 0.15);
     if ((index * 2 + (side + 1) / 2) % 3 === 0) {

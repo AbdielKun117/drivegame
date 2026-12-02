@@ -79,6 +79,22 @@ test("Cerro de la Campana moves right and behind with distance, then returns wit
   assert.ok(Array.from(colors.array).some((value, i) => i % 4 === 3 && value === 1));
 });
 
+test("the menu hill remains visible and joins the driving backdrop smoothly", () => {
+  const hill = createCampanaBackdrop(new THREE.Scene());
+  updateCampanaBackdrop(hill, 0, 0, true);
+  assert.equal(hill.group.visible, true);
+  assert.deepEqual(hill.group.position.toArray(), [-24, 0, -136]);
+  assert.deepEqual(hill.group.scale.toArray(), [1.55, 1.85, 1.4]);
+  assert.ok(hill.materials.every(material => material.opacity === 1));
+  updateCampanaBackdrop(hill, 249.99, 1, true);
+  const position = hill.group.position.clone();
+  const scale = hill.group.scale.clone();
+  updateCampanaBackdrop(hill, 250, 1, true);
+  assert.ok(position.distanceTo(hill.group.position) < 0.01);
+  assert.ok(scale.distanceTo(hill.group.scale) < 0.01);
+  assert.equal(hill.group.visible, true);
+});
+
 test("the Campana road and its lights stay attached to the hill surface", () => {
   const hill = createCampanaBackdrop(new THREE.Scene());
   const surface = hill.group.children.find(child => child.isMesh && child.geometry.attributes.color);

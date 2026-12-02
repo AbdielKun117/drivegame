@@ -29,14 +29,12 @@
       <div class="game-area">
         <canvas id="game" width="480" height="720" aria-label="Carretera de tres carriles"></canvas>
         <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
-          <div class="menu-backdrop" aria-hidden="true">
-            <img class="sonora-silhouette" src="assets/sonora.svg" alt="">
-          </div>
           <div class="menu-card">
             <h1 id="menu-title"><img class="menu-logo" src="icons/icon-512.png" alt="Bachenora" width="512" height="512"></h1>
             <p class="subtitle">Esquiva el tráfico y sobrevive a los baches en un recorrido por Hermosillo.</p>
             <p class="menu-record">Tu récord <strong id="menu-best">0 m</strong></p>
             <button class="start-button" id="play" type="button">Jugar <span aria-hidden="true">→</span></button>
+            <p id="motion-status" class="motion-status" hidden>La transición de inicio está desactivada. Puedes activarla en Configuración.</p>
             <details class="settings player-settings">
               <summary>Mi jugador · apodo y correo opcional</summary>
               <p id="player-identity">Preparando tu invitado…</p>
@@ -61,6 +59,7 @@
               <summary>Configuración</summary>
               <label><span>Color de tu carro</span><input id="setting-color" type="color" value="#ed7848"></label>
               <label><span>Mostrar botones laterales</span><input id="setting-buttons" type="checkbox" checked></label>
+              <label><span>Transición de inicio</span><input id="setting-intro" type="checkbox" checked></label>
               <label><span>Música</span><input id="setting-music" type="checkbox" checked></label>
               <label><span>Estación de radio</span><select id="setting-radio"></select></label>
               <label><span>Efectos de sonido</span><input id="setting-effects" type="checkbox" checked></label>
@@ -92,7 +91,9 @@
             <div><span class="stat-label">RECORRIDO</span><strong id="score">0 m</strong></div>
             <div class="road-name"><span class="road-dot"></span> HERMOSILLO, SONORA</div>
             <div class="best"><span class="stat-label">RÉCORD</span><strong id="best">0 m</strong></div>
-            <button class="menu-button" id="back-menu" type="button">Menú</button>
+            <button class="menu-button pause-button" id="pause" type="button" aria-label="Pausar partida">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+            </button>
           </div>
           <div class="drive-status">
             <button id="radio-next" class="radio-button" type="button" aria-label="Cambiar estación de radio">Radio · Regional</button>
@@ -104,6 +105,13 @@
               <div class="control-hint" id="control-hint" hidden><strong>CONTROLES</strong><span>Desliza o usa las flechas</span></div>
             </div>
             <button id="right" class="direction" type="button" aria-label="Mover a la derecha">→</button>
+          </div>
+        </div>
+        <div class="overlay" id="pause-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <div class="overlay-card">
+            <h2 id="pause-title">Partida en pausa</h2>
+            <button class="start-button" id="resume" type="button">Continuar</button>
+            <button class="menu-button" id="end-run" type="button">Finalizar partida</button>
           </div>
         </div>
         <div class="overlay" id="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-text">

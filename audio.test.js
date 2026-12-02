@@ -27,6 +27,7 @@ function audioFixture(t, fetchRecording = async url => ({
     createBuffer() { return { getChannelData: () => new Float32Array(16) }; }
     async decodeAudioData(url) { return { url, duration: 2 }; }
     async resume() { this.state = "running"; }
+    async suspend() { this.state = "suspended"; }
     createBufferSource() {
       const source = {
         connect() {}, disconnect() {},
@@ -55,6 +56,24 @@ function audioFixture(t, fetchRecording = async url => ({
   audio.setSettings({ music: false, effects: true });
   return { audio, errors };
 }
+
+test("suspending and resuming audio preserves ongoing music and effects", async t => {
+  const { audio, errors } = audioFixture(t);
+  audio.setSettings({ music: true, effects: true });
+  await audio.start();
+  audio.tick(0.05, true);
+  const music = audio.music.source;
+  const rain = audio.rain.source;
+  await audio.setVisible(false);
+  assert.equal(audio.context.state, "suspended");
+  assert.equal(music.stopped, undefined);
+  assert.equal(rain.stopped, undefined);
+  await audio.setVisible(true);
+  assert.equal(audio.context.state, "running");
+  assert.equal(audio.music.source, music);
+  assert.equal(audio.rain.source, rain);
+  assert.deepEqual(errors, []);
+});
 
 test("recordings replace the horn and crash oscillators, and rain uses one continuous loop", async t => {
   const { audio, errors } = audioFixture(t);

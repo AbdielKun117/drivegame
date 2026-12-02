@@ -24,14 +24,14 @@ const helpers = {
   createSpeechBubble() { return new THREE.Sprite(new THREE.SpriteMaterial()); }
 };
 
-test("repair rolls reach both length limits and all three lanes and damage variants", () => {
+test("repair rolls select only outer lanes while preserving length and damage variants", () => {
   const variants = new Set();
-  for (const laneRoll of [0, 0.5, 0.999]) {
+  for (const laneRoll of [0, 0.499, 0.5, 0.999]) {
     for (const lengthRoll of [0, 0.999]) {
       for (const variantRoll of [0, 0.3, 0.6, 0.999]) {
         const rolls = [laneRoll, lengthRoll, variantRoll];
         const options = chooseRepairZone(() => rolls.shift());
-        assert.equal(options.firstLane, Math.floor(laneRoll * 3));
+        assert.equal(options.firstLane, laneRoll < 0.5 ? 0 : 2);
         assert.equal(options.length, lengthRoll === 0 ? 50 : 100);
         variants.add(options.variant);
       }

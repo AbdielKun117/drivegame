@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
+import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, collidesWithMovingHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
 import { GameAudio, RADIO_STATIONS } from "./audio.js";
 import { createWeather, updateWeather, createRainVisuals, updateRainVisuals, getAtmosphere } from "./weather.js";
 import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange, updateRepairAvoidance, createHeadlightBeams } from "./traffic-events.js";
 import { chooseRepairZone, createRepairZone, updateRepairZone, disposeRepairZone } from "./repair-zones.js";
 import { createBus, createPatrol } from "./vehicle-models.js";
-import { createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit, createIntersection, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
+import { createSignal, updateSignal, drivingSpeed, isAccelerating, choosePursuitLane, createPursuit, updatePursuit, endPursuit, createIntersection, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
 import { setupPlayers } from "./player-ui.js";
 import { createSpeedEffects, resetSpeedEffects, updateSpeedEffects } from "./speed-effects.js";
 import { createCurvedRoad, createUnderpassGround, updateCurvedRoad, renderOnCurve, renderOnElevation, verticalFovForAspect } from "./road-curve.js";
@@ -13,6 +13,7 @@ import { createCityBlock, createLandmark, chooseLandmark, disposeLandmark } from
 import { createCampanaBackdrop, updateCampanaBackdrop } from "./campana.js";
 import { bridgeElevation, underpassElevation, sideRoadShift, shouldCreateBridgeIncident, updateBridgeIncident, updateBridgeTraffic } from "./bridges.js";
 import { createSkyVisuals, updateSkyVisuals } from "./sky.js";
+import { createMenuCity, flightProgress, populateMenuTraffic, transferMenuTraffic, updateMenuCity } from "./menu-city.js";
 
 const canvas = document.getElementById("game");
 const scoreElement = document.getElementById("score");
@@ -25,6 +26,9 @@ const startButton = document.getElementById("start");
 const mainMenu = document.getElementById("main-menu");
 const playButton = document.getElementById("play");
 const gameInterface = document.getElementById("game-interface");
+const pauseButton = document.getElementById("pause");
+const pauseOverlay = document.getElementById("pause-overlay");
+const resumeButton = document.getElementById("resume");
 const menuBest = document.getElementById("menu-best");
 const controlHint = document.getElementById("control-hint");
 const settingsStatus = document.getElementById("settings-status");
@@ -32,9 +36,12 @@ const colorInput = document.getElementById("setting-color");
 const radioInput = document.getElementById("setting-radio");
 const radioButton = document.getElementById("radio-next");
 const pursuitStatus = document.getElementById("pursuit-status");
+const motionStatus = document.getElementById("motion-status");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const players = setupPlayers();
 const settingInputs = {
   buttons: document.getElementById("setting-buttons"),
+  intro: document.getElementById("setting-intro"),
   music: document.getElementById("setting-music"),
   effects: document.getElementById("setting-effects")
 };
@@ -43,7 +50,7 @@ const PLAYER_Z = 3;
 const ROAD_SURFACE_Y = 0.04;
 const BEST_KEY = "hermosillo-drive-best";
 const SETTINGS_KEY = "bachenora-settings";
-let settings = { buttons: true, music: true, effects: true };
+let settings = { buttons: true, intro: true, music: true, effects: true };
 let carColor = "#ed7848";
 let station = RADIO_STATIONS[0].id;
 try {
@@ -53,6 +60,7 @@ try {
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("Configuración guardada no válida.");
     const restored = { ...settings };
     for (const key of Object.keys(settings)) {
+      if (key === "intro" && saved[key] === undefined) continue;
       if (typeof saved[key] !== "boolean") throw new Error(`Configuración no válida: ${key}`);
       restored[key] = saved[key];
     }
@@ -82,6 +90,7 @@ function applySettings() {
   document.body.classList.toggle("direction-buttons-hidden", !settings.buttons);
   audio.setSettings(settings);
   audio.setStation(station);
+  motionStatus.hidden = settings.intro;
   radioInput.value = station;
   radioButton.textContent = `Radio · ${RADIO_STATIONS.find(candidate => candidate.id === station).label}`;
   for (const [key, input] of Object.entries(settingInputs)) input.checked = settings[key];
@@ -137,7 +146,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#9dc5e9");
 scene.fog = new THREE.Fog("#9dc5e9", 65, 165);
-const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 500);
 camera.position.set(0, 7.5, 15);
 camera.lookAt(0, 0.5, -12);
 const ambientLight = new THREE.HemisphereLight("#f4f8ff", "#9d9b8c", 2.2);
@@ -247,7 +256,10 @@ for (let i = 0; i < 20; i++) {
   movingScenery.push({ object: lines, length: 150 });
 }
 const vehicleHelpers = { box, disk, material, createCar };
+const menuHelpers = { ...vehicleHelpers, createBus: () => createBus(vehicleHelpers) };
+const menuCity = createMenuCity(scene, menuHelpers);
 const player = createCar(carColor);
+player.visible = false;
 const playerHeadlights = createHeadlightBeams(player);
 playerHeadlights.visible = false;
 player.position.z = PLAYER_Z;
@@ -270,6 +282,16 @@ bestElement.textContent = `${best} m`;
 menuBest.textContent = `${best} m`;
 
 let playing = false;
+let paused = false;
+let starting = false;
+let cameraFlight = null;
+let pauseClosing = false;
+let menuTime = 0;
+let menuFrameTime = null;
+const menuPosition = new THREE.Vector3(-6.1, 1.65, 17);
+const menuTarget = new THREE.Vector3(-13, 11, -130);
+const drivingPosition = new THREE.Vector3(0, 7.5, 15);
+const drivingTarget = new THREE.Vector3(0, 0.5, -12);
 let lane = 1;
 let obstacles = [];
 let distance = 0;
@@ -287,6 +309,9 @@ let intersection = null;
 let crossTraffic = null;
 let signalTimer = 4;
 let pursuit = null;
+let pendingPursuit = false;
+let pursuitMessage = "";
+let pursuitMessageTime = 0;
 let keyAccelerating = false;
 let onlineRun = null;
 let repairZone = null;
@@ -396,16 +421,42 @@ function releaseDrivingInput() {
   }
 }
 
-function updateDrivingEvents(dt, speed, previousPlayerX) {
-  if (pursuit) {
-    updatePursuit(pursuit, dt, player.position.x, PLAYER_Z);
-    if (pursuit.remaining === 0) {
-      audio.stopEmitter(pursuit.object);
-      scene.remove(pursuit.object);
-      pursuit = null;
+function removePursuit() {
+  if (!pursuit) return;
+  audio.stopEmitter(pursuit.object);
+  scene.remove(pursuit.object);
+  pursuit = null;
+}
+
+function stopPursuit(reason) {
+  if (!pursuit || pursuit.state !== "chasing") return;
+  endPursuit(pursuit, reason);
+  gameInterface.classList.toggle("accelerating", isAccelerating(keyAccelerating || drivingPointers.size > 0, pursuit));
+  pursuitMessageTime = reason === "crash" ? 2.5 : 0;
+  if (reason === "crash") {
+    pursuitMessage = "¡LA PATRULLA CHOCÓ!";
+    audio.effect("crash", 0, pursuit.object);
+  }
+}
+
+function updatePursuitStatus(dt) {
+  if (pursuit?.state === "chasing") {
+    pursuitStatus.hidden = false;
+    pursuitStatus.textContent = `PERSECUCIÓN · ${Math.ceil(pursuit.remaining)} s`;
+  } else {
+    pursuitStatus.hidden = pursuitMessageTime <= 0;
+    if (pursuitMessageTime > 0) {
+      pursuitStatus.textContent = pursuitMessage;
+      pursuitMessageTime = Math.max(0, pursuitMessageTime - dt);
     }
   }
-  if (!signal && !pursuit && !(weather.raining && !memeSpawned) &&
+}
+
+function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
+  if (pursuit) {
+    if (updatePursuit(pursuit, dt, player.position.x, PLAYER_Z, speed)) removePursuit();
+  }
+  if (!signal && !pursuit && !pendingPursuit && !(weather.raining && !memeSpawned) &&
       !repairZone && !(landmark && longRoadLandmarks.includes(previousLandmark))) {
     signalTimer -= dt;
     if (signalTimer <= 0 && !overtaker) {
@@ -421,8 +472,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX) {
   if (signal) {
     const previousZ = signal.object.position.z;
     if (updateSignal(signal, dt, speed, PLAYER_Z) === "violation") {
-      pursuit = createPursuit(createPatrol(vehicleHelpers), player.position.x, PLAYER_Z);
-      scene.add(pursuit.object);
+      pendingPursuit = true;
     }
     intersection.position.z = signal.object.position.z;
     if (signal.hasCrossTraffic && !signal.crossTrafficStarted && signal.object.position.z >= -80) {
@@ -442,6 +492,11 @@ function updateDrivingEvents(dt, speed, previousPlayerX) {
         finish("crossing");
         return;
       }
+      if (previousPursuit && pursuit?.state === "chasing" &&
+          collidesWithCrossTraffic(crossTraffic, previousX, previousZ, signal.object.position.z,
+            previousPursuit.x, pursuit.object.position.x, pursuit.object.position.z, previousPursuit.z)) {
+        stopPursuit("crash");
+      }
     }
     if (signal.object.position.z > 30) {
       scene.remove(signal.object);
@@ -452,9 +507,6 @@ function updateDrivingEvents(dt, speed, previousPlayerX) {
       signalTimer = 16 + Math.random() * 8;
     }
   }
-  const chasing = pursuit && pursuit.remaining > 0;
-  pursuitStatus.hidden = !chasing;
-  if (chasing) pursuitStatus.textContent = `PERSECUCIÓN · ${Math.ceil(pursuit.remaining)} s`;
 }
 
 function updateSky(dt, speed) {
@@ -474,7 +526,7 @@ function updateSky(dt, speed) {
   streetGlow.transparent = true;
   streetGlow.depthWrite = false;
   streetGlow.opacity = atmosphere.night * 0.3;
-  updateCampanaBackdrop(campana, distance, atmosphere.night);
+  updateCampanaBackdrop(campana, distance, atmosphere.night, true);
   updateSkyVisuals(skyVisuals, runTime, weather.intensity, atmosphere.night);
   updateRainVisuals(rainVisuals, weather.intensity, dt, speed, atmosphere.night);
 }
@@ -498,7 +550,40 @@ new ResizeObserver(resize).observe(canvas);
 resize();
 
 function move(direction) {
-  if (playing) lane = Math.max(0, Math.min(LANES.length - 1, lane + direction));
+  if (playing && !paused) lane = Math.max(0, Math.min(LANES.length - 1, lane + direction));
+}
+
+function flyCamera(position, target, fogNear, fogFar, duration, onComplete = () => {}, animate = !reducedMotion.matches) {
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  cameraFlight = {
+    start: performance.now(),
+    duration: animate ? duration : 0,
+    from: camera.position.clone(),
+    fromTarget: camera.position.clone().addScaledVector(direction, 80),
+    position,
+    target,
+    fogNear: scene.fog.near,
+    fogFar: scene.fog.far,
+    endFogNear: fogNear,
+    endFogFar: fogFar,
+    onComplete
+  };
+}
+
+function updateCameraFlight(time) {
+  if (!cameraFlight) return;
+  const flight = cameraFlight;
+  const progress = flightProgress(time - flight.start, flight.duration);
+  const cameraProgress = flight.intro ? THREE.MathUtils.smoothstep(progress, 0.3, 1) : progress;
+  if (flight.intro) player.position.z = THREE.MathUtils.lerp(20, PLAYER_Z, progress);
+  camera.position.lerpVectors(flight.from, flight.position, cameraProgress);
+  camera.lookAt(new THREE.Vector3().lerpVectors(flight.fromTarget, flight.target, cameraProgress));
+  scene.fog.near = THREE.MathUtils.lerp(flight.fogNear, flight.endFogNear, progress);
+  scene.fog.far = THREE.MathUtils.lerp(flight.fogFar, flight.endFogFar, progress);
+  if (progress === 1) {
+    cameraFlight = null;
+    flight.onComplete();
+  }
 }
 
 function clearObstacles() {
@@ -520,11 +605,9 @@ function clearObstacles() {
   if (intersection) scene.remove(intersection);
   intersection = null;
   crossTraffic = null;
-  if (pursuit) {
-    audio.stopEmitter(pursuit.object);
-    scene.remove(pursuit.object);
-  }
-  pursuit = null;
+  removePursuit();
+  pendingPursuit = false;
+  pursuitMessageTime = 0;
   releaseDrivingInput();
   resetSpeedEffects(speedEffects);
   pursuitStatus.hidden = true;
@@ -533,13 +616,25 @@ function clearObstacles() {
 }
 
 function start() {
+  if (starting) return;
+  starting = true;
+  const fromMenu = !mainMenu.hidden;
+  const previousPosition = camera.position.clone();
+  const previousRotation = camera.quaternion.clone();
   clearObstacles();
+  camera.position.copy(previousPosition);
+  camera.quaternion.copy(previousRotation);
   resetLandmarks();
+  nextLandmarkDistance = 250;
+  menuCity.visible = true;
+  menuCity.position.z = 0;
+  populateMenuTraffic(menuCity, menuHelpers);
+  updateMenuCity(menuCity, menuTime, 0);
   hideControlHint();
-  controlHint.hidden = false;
-  controlHintTimer = setTimeout(hideControlHint, 3000);
   lane = 1;
   player.position.x = LANES[lane];
+  player.position.z = fromMenu ? 20 : PLAYER_Z;
+  player.visible = true;
   player.rotation.z = 0;
   distance = 0;
   runTime = 0;
@@ -552,33 +647,117 @@ function start() {
   spawnTimer = 0.8;
   lastTime = null;
   scoreElement.textContent = "0 m";
-  overlay.hidden = true;
-  mainMenu.hidden = true;
-  gameInterface.hidden = false;
-  gameInterface.inert = false;
-  playing = true;
-  onlineRun = players.beginRun();
+  if (!overlay.hidden) {
+    overlay.inert = true;
+    overlay.classList.add("is-closing");
+    setTimeout(() => {
+      overlay.hidden = true;
+      overlay.inert = false;
+      overlay.classList.remove("is-closing");
+    }, reducedMotion.matches ? 0 : 200);
+  }
+  pauseOverlay.hidden = true;
+  if (fromMenu) {
+    mainMenu.inert = true;
+    mainMenu.classList.add("is-leaving");
+  }
+  gameInterface.hidden = true;
+  gameInterface.inert = true;
+  playing = false;
+  paused = false;
   void audio.start();
   playButton.blur();
   startButton.blur();
+  flyCamera(drivingPosition, drivingTarget, 100, 400, fromMenu ? 1000 : 450, () => {
+    mainMenu.hidden = true;
+    mainMenu.inert = false;
+    mainMenu.classList.remove("is-leaving");
+    obstacles.push(...transferMenuTraffic(menuCity, scene));
+    player.position.z = PLAYER_Z;
+    gameInterface.hidden = false;
+    gameInterface.inert = false;
+    controlHint.hidden = false;
+    controlHintTimer = setTimeout(hideControlHint, 3000);
+    playing = true;
+    starting = false;
+    lastTime = null;
+    onlineRun = players.beginRun();
+    void audio.setVisible(!document.hidden);
+  }, fromMenu ? settings.intro : !reducedMotion.matches);
+  cameraFlight.intro = fromMenu;
 }
 
 function showMenu() {
   if (playing) saveOnlineRun("menu");
+  const previousPosition = camera.position.clone();
+  const previousRotation = camera.quaternion.clone();
   playing = false;
+  paused = false;
   audio.stop();
   hideControlHint();
   lastTime = null;
   clearObstacles();
+  camera.position.copy(previousPosition);
+  camera.quaternion.copy(previousRotation);
   resetLandmarks();
   weather = createWeather();
+  distance = 0;
+  runTime = 0;
   updateSky(0, 0);
   player.position.x = 0;
+  player.position.z = PLAYER_Z;
+  player.visible = false;
   player.rotation.z = 0;
   overlay.hidden = true;
+  pauseOverlay.hidden = true;
+  pauseOverlay.classList.remove("is-closing");
+  pauseOverlay.inert = false;
+  pauseClosing = false;
   gameInterface.hidden = true;
+  menuCity.visible = true;
+  menuCity.position.z = 0;
+  populateMenuTraffic(menuCity, menuHelpers);
+  updateMenuCity(menuCity, menuTime, 0);
   mainMenu.hidden = false;
+  mainMenu.inert = false;
+  mainMenu.classList.remove("is-leaving");
+  flyCamera(menuPosition, menuTarget, 100, 400, 1200);
   playButton.focus();
+}
+
+function pause() {
+  if (!playing || paused) return;
+  paused = true;
+  lastTime = null;
+  releaseDrivingInput();
+  hideControlHint();
+  gameInterface.inert = true;
+  pauseOverlay.inert = false;
+  pauseOverlay.hidden = false;
+  void audio.setVisible(false);
+  resumeButton.focus();
+}
+
+function closePause(endRun) {
+  if (!playing || !paused || pauseClosing) return;
+  pauseClosing = true;
+  pauseOverlay.inert = true;
+  pauseOverlay.classList.add("is-closing");
+  setTimeout(() => {
+    pauseOverlay.hidden = true;
+    pauseOverlay.classList.remove("is-closing");
+    pauseOverlay.inert = false;
+    pauseClosing = false;
+    if (endRun) {
+      showMenu();
+    } else {
+      paused = false;
+      lastTime = null;
+      gameInterface.inert = false;
+      void audio.setVisible(!document.hidden);
+      pauseButton.focus();
+    }
+  }, reducedMotion.matches ? 0 : 200);
 }
 
 function finish(obstacleType) {
@@ -613,7 +792,7 @@ function finish(obstacleType) {
 
 function update(dt) {
   const baseSpeed = getRunSpeed(distance);
-  const accelerating = keyAccelerating || drivingPointers.size > 0;
+  const accelerating = isAccelerating(keyAccelerating || drivingPointers.size > 0, pursuit);
   gameInterface.classList.toggle("accelerating", accelerating);
   const speed = drivingSpeed(baseSpeed, accelerating);
   runTime += dt;
@@ -622,22 +801,25 @@ function update(dt) {
   if (weatherTransition === "started") memeSpawned = false;
   updateSky(dt, speed);
   distance += speed * dt;
+  const sceneryFade = THREE.MathUtils.smoothstep(distance, 120, 350);
+  scene.fog.near = THREE.MathUtils.lerp(100, 65, sceneryFade);
+  scene.fog.far = THREE.MathUtils.lerp(400, 165, sceneryFade);
   scoreElement.textContent = `${Math.floor(distance)} m`;
   const deltaX = LANES[lane] - player.position.x;
   const previousPlayerX = player.position.x;
+  const previousPursuit = pursuit?.state === "chasing" ? pursuit.object.position.clone() : null;
   player.position.x += deltaX * Math.min(1, dt * 10);
   player.rotation.z = -deltaX * 0.045;
-  updateDrivingEvents(dt, speed, previousPlayerX);
+  updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit);
   if (!playing) return;
   updateSpeedEffects(speedEffects, dt, accelerating, player, Boolean(pursuit), camera);
-  audio.tick(dt, weather.raining, pursuit && pursuit.remaining > 0 ? pursuit.object : null);
   for (const item of movingScenery) {
     item.object.position.z += speed * dt;
     if (item.object.position.z > 22) item.object.position.z -= item.length;
   }
   updateLandmarks(speed * dt, dt);
 
-  if (!repairZone && distance >= nextRepairDistance && !signal && !overtaker && !pursuit &&
+  if (!repairZone && distance >= nextRepairDistance && !signal && !overtaker && !pursuit && !pendingPursuit &&
       !(landmark && longRoadLandmarks.includes(previousLandmark)) && !(weather.raining && !memeSpawned)) {
     repairZone = createRepairZone(chooseRepairZone(), { box, disk, material, createCar, createSpeechBubble });
     repairZone.object.position.z = -155 - repairZone.depth / 2;
@@ -646,7 +828,7 @@ function update(dt) {
   }
   spawnTimer -= dt;
   const crossingZone = signal && signal.hasCrossTraffic && signal.object.position.z < PLAYER_Z + 15;
-  if (spawnTimer <= 0 && !crossingZone) {
+  if (spawnTimer <= 0 && !crossingZone && !obstacles.some(obstacle => obstacle.openingTraffic)) {
     const reservedLane = overtaker && overtaker.object.position.z > PLAYER_Z - 4 ? overtaker.escapeLane : null;
     const freeLanes = repairZone ? [0, 1, 2].filter(candidate => candidate !== repairZone.firstLane && candidate !== reservedLane) : [];
     const { type, firstLane } = repairZone ?
@@ -668,18 +850,21 @@ function update(dt) {
     spawnTimer = nextSpawnDelay(speed);
   }
   for (const obstacle of obstacles) {
-    obstacle.object.position.z += speed * dt;
+    const previousObstacle = previousPursuit && pursuit?.state === "chasing" ? obstacle.object.position.clone() : null;
+    const closingSpeed = speed - (obstacle.openingSpeed ?? 0);
+    obstacle.object.position.z += closingSpeed * dt;
     const wasActive = obstacle.active;
     const wasForming = obstacle.eventTime !== null;
     if (obstacle.type === "repair-zone") updateRepairZone(obstacle, dt);
-    else updateRoadHazard(obstacle, dt, speed, PLAYER_Z);
+    else updateRoadHazard(obstacle, dt, closingSpeed, PLAYER_Z);
     const reservedLane = overtaker && overtaker.object.position.z > PLAYER_Z - 4 ? overtaker.escapeLane : null;
-    const avoiding = updateRepairAvoidance(obstacle, dt, player.position.x, PLAYER_Z, obstacles, speed);
+    const avoiding = updateRepairAvoidance(obstacle, dt, player.position.x, PLAYER_Z, obstacles, closingSpeed);
     if (obstacle.crashed && obstacle.type !== "wreck") {
       obstacle.type = "wreck";
+      obstacle.openingSpeed = 0;
       audio.effect("crash", 0, obstacle.object);
     }
-    if (!avoiding) updateLaneChange(obstacle, dt, player.position.x, PLAYER_Z, obstacles, reservedLane, speed);
+    if (!avoiding) updateLaneChange(obstacle, dt, player.position.x, PLAYER_Z, obstacles, reservedLane, closingSpeed);
     if (obstacle.dynamic && !wasForming && obstacle.eventTime !== null && obstacle.effects.hinge) audio.effect("rattle", 0, obstacle.object);
     if (obstacle.dynamic && !wasActive && obstacle.active) {
       audio.effect(obstacle.effects.hole ? "collapse" : obstacle.type === "sewage" ? "overflow" : "open", 0, obstacle.object);
@@ -704,6 +889,10 @@ function update(dt) {
       finish(obstacle.type);
       break;
     }
+    if (previousPursuit && pursuit?.state === "chasing" &&
+        collidesWithMovingHazard(obstacle, previousObstacle, previousPursuit, pursuit.object.position)) {
+      stopPursuit("crash");
+    }
   }
   obstacles = obstacles.filter(obstacle => {
     // Rear traffic still needs to react to hazards the player has passed.
@@ -719,7 +908,7 @@ function update(dt) {
   });
   if (!playing) return;
   overtakeTimer -= dt;
-  if (!overtaker && overtakeTimer <= 0 && !crossingZone && !repairZone) {
+  if (!overtaker && overtakeTimer <= 0 && !crossingZone && !repairZone && !pendingPursuit) {
     const plan = planOvertake(obstacles, PLAYER_Z, speed);
     if (plan) {
       overtaker = createOvertaker(Math.random() < 0.35 ? createBus(vehicleHelpers) : createCar("#658eb0"), plan);
@@ -732,7 +921,12 @@ function update(dt) {
     }
   }
   if (overtaker) {
+    const previousOvertaker = previousPursuit && pursuit?.state === "chasing" ? overtaker.object.position.clone() : null;
     const passed = updateOvertaker(overtaker, dt, PLAYER_Z, obstacles, speed, player.position.x, 18 - (speed - baseSpeed));
+    if (previousPursuit && pursuit?.state === "chasing" &&
+        collidesWithMovingHazard(overtaker, previousOvertaker, previousPursuit, pursuit.object.position)) {
+      stopPursuit("crash");
+    }
     if (overtaker.crashed) {
       overtaker.type = "wreck";
       overtaker.elapsed = 0;
@@ -753,11 +947,40 @@ function update(dt) {
       overtaker = null;
     }
   }
+  if (!playing) return;
+  if (pendingPursuit) {
+    const hazards = [...obstacles];
+    if (overtaker) hazards.push(overtaker);
+    if (crossTraffic?.object.visible && signal) {
+      hazards.push({
+        object: { position: { x: crossTraffic.object.position.x, z: signal.object.position.z } },
+        width: crossTraffic.width, depth: crossTraffic.depth, active: true
+      });
+    }
+    const startX = choosePursuitLane(player.position.x, PLAYER_Z, hazards);
+    if (startX !== null) {
+      pursuit = createPursuit(createPatrol(vehicleHelpers), startX, PLAYER_Z);
+      scene.add(pursuit.object);
+      pendingPursuit = false;
+    }
+  }
+  if (pursuit?.state === "chasing" && pursuit.remaining === 0) stopPursuit("battery");
+  updatePursuitStatus(dt);
+  audio.tick(dt, weather.raining, pursuit?.state === "chasing" ? pursuit.object : null);
 }
 
 function frame(time) {
-  if (playing && lastTime !== null) update(Math.min((time - lastTime) / 1000, 0.05));
-  lastTime = playing ? time : null;
+  const inMenu = !mainMenu.hidden;
+  if (inMenu && !document.hidden && menuFrameTime !== null) {
+    menuTime += Math.min((time - menuFrameTime) / 1000, 0.05);
+  }
+  menuFrameTime = time;
+  menuCity.position.z = inMenu ? 0 : distance;
+  menuCity.visible = inMenu || distance < 240;
+  updateMenuCity(menuCity, menuTime + (inMenu ? 0 : runTime), inMenu ? 0 : distance);
+  updateCameraFlight(time);
+  if (playing && !paused && lastTime !== null) update(Math.min((time - lastTime) / 1000, 0.05));
+  lastTime = playing && !paused ? time : null;
   const incidentZ = landmark?.userData.bridgeIncident ? landmark.position.z : -Infinity;
   const incidentView = THREE.MathUtils.smoothstep(incidentZ, -120, -95) *
     (1 - THREE.MathUtils.smoothstep(incidentZ, -30, -10));
@@ -784,6 +1007,7 @@ function frame(time) {
   const roadObjects = [
     ...movingScenery.filter(item => !item.cityBlock).map(item => item.object),
     ...obstacles.map(obstacle => obstacle.object),
+    ...menuCity.userData.pedestrians.map(person => person.object),
     ...speedEffects.trails.map(trail => trail.mesh),
     overtaker?.object, signal?.object, intersection, pursuit?.object, player
   ];
@@ -811,29 +1035,40 @@ function frame(time) {
 
 startButton.addEventListener("click", start);
 playButton.addEventListener("click", start);
-document.getElementById("back-menu").addEventListener("click", showMenu);
-document.getElementById("result-menu").addEventListener("click", showMenu);
+pauseButton.addEventListener("click", pause);
+resumeButton.addEventListener("click", () => closePause(false));
+document.getElementById("end-run").addEventListener("click", () => closePause(true));
+document.getElementById("result-menu").addEventListener("click", () => {
+  if (overlay.inert) return;
+  overlay.inert = true;
+  overlay.classList.add("is-closing");
+  setTimeout(() => {
+    overlay.inert = false;
+    overlay.classList.remove("is-closing");
+    showMenu();
+  }, reducedMotion.matches ? 0 : 200);
+});
 document.getElementById("left").addEventListener("click", () => move(-1));
 document.getElementById("right").addEventListener("click", () => move(1));
 document.addEventListener("keydown", event => {
-  if (playing && event.code === "Space" && event.target !== radioButton) {
+  if (playing && !paused && event.code === "Space" && event.target !== radioButton && event.target !== pauseButton) {
     event.preventDefault();
     keyAccelerating = true;
   }
-  if (playing && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+  if (playing && !paused && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
     event.preventDefault();
     if (!event.repeat) move(event.key === "ArrowLeft" ? -1 : 1);
   }
 });
 document.addEventListener("keyup", event => {
   if (event.code === "Space") {
-    if (playing && event.target !== radioButton) event.preventDefault();
+    if (playing && !paused && event.target !== radioButton && event.target !== pauseButton) event.preventDefault();
     keyAccelerating = false;
   }
 });
 window.addEventListener("blur", releaseDrivingInput);
 canvas.addEventListener("pointerdown", event => {
-  if (!playing || event.button !== 0) return;
+  if (!playing || paused || event.button !== 0) return;
   event.preventDefault();
   drivingPointers.set(event.pointerId, event.clientX);
   canvas.setPointerCapture(event.pointerId);
@@ -858,7 +1093,12 @@ for (const event of ["pointercancel", "lostpointercapture"]) {
 document.addEventListener("visibilitychange", () => {
   lastTime = null;
   releaseDrivingInput();
-  void audio.setVisible(!document.hidden);
+  void audio.setVisible(!document.hidden && !paused);
 });
 updateSky(0, 0);
+camera.position.copy(menuPosition).add(new THREE.Vector3(0.3, 0.2, 0.7));
+camera.lookAt(menuTarget);
+scene.fog.near = 100;
+scene.fog.far = 400;
+flyCamera(menuPosition, menuTarget, 100, 400, 1100);
 requestAnimationFrame(frame);

@@ -315,14 +315,38 @@ export function updateRoadHazard(hazard, dt, speed, playerZ) {
   }
 }
 
-export function collidesWithHazard(hazard, playerX, playerZ, vehicle = null) {
+function hazardHalfSize(hazard, vehicle) {
   const surface = hazard.effects?.hole ?? hazard.effects?.water;
-  const halfWidth = (hazard.width / 2 * (surface?.scale.x ?? 1) + (vehicle?.width ?? 1.4) / 2) * HITBOX_SCALE;
-  const halfDepth = (hazard.depth / 2 * (surface?.scale.z ?? 1) + (vehicle?.depth ?? 2.8) / 2) *
-    (hazard.type === "repair-zone" ? 1 : HITBOX_SCALE);
+  return {
+    width: (hazard.width / 2 * (surface?.scale.x ?? 1) + (vehicle?.width ?? 1.4) / 2) * HITBOX_SCALE,
+    depth: (hazard.depth / 2 * (surface?.scale.z ?? 1) + (vehicle?.depth ?? 2.8) / 2) *
+      (hazard.type === "repair-zone" ? 1 : HITBOX_SCALE)
+  };
+}
+
+export function contactInterval(start, end, radius) {
+  const delta = end - start;
+  if (Math.abs(delta) < 1e-9) return Math.abs(start) < radius ? [0, 1] : null;
+  const a = (-radius - start) / delta;
+  const b = (radius - start) / delta;
+  const first = Math.max(0, Math.min(a, b));
+  const last = Math.min(1, Math.max(a, b));
+  return first <= last ? [first, last] : null;
+}
+
+export function collidesWithHazard(hazard, playerX, playerZ, vehicle = null) {
+  const { width, depth } = hazardHalfSize(hazard, vehicle);
   return hazard.active &&
-    Math.abs(playerX - hazard.object.position.x) < halfWidth &&
-    Math.abs(playerZ - hazard.object.position.z) < halfDepth;
+    Math.abs(playerX - hazard.object.position.x) < width &&
+    Math.abs(playerZ - hazard.object.position.z) < depth;
+}
+
+export function collidesWithMovingHazard(hazard, previousHazard, previousVehicle, vehiclePosition, vehicle = null) {
+  if (!hazard.active) return false;
+  const { width, depth } = hazardHalfSize(hazard, vehicle);
+  const x = contactInterval(previousVehicle.x - previousHazard.x, vehiclePosition.x - hazard.object.position.x, width);
+  const z = contactInterval(previousVehicle.z - previousHazard.z, vehiclePosition.z - hazard.object.position.z, depth);
+  return Boolean(x && z && Math.max(x[0], z[0]) <= Math.min(x[1], z[1]));
 }
 
 export function disposeRoadHazard(hazard) {

@@ -8,7 +8,7 @@ const coneGeometry = new THREE.CylinderGeometry(0.06, 0.23, 0.7, 8);
 
 export function chooseRepairZone(random = Math.random) {
   return {
-    firstLane: Math.floor(random() * 3),
+    firstLane: random() < 0.5 ? 0 : 2,
     length: 50 + Math.floor(random() * 51),
     variant: VARIANTS[Math.floor(random() * VARIANTS.length)]
   };

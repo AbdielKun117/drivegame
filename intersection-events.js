@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { collidesWithHazard, contactInterval } from "./road-hazards.js";
+import { createSmoke, updateSmoke } from "./vehicle-effects.js";
 
 const lensGeometry = new THREE.CircleGeometry(0.24, 16);
 const lampMaterials = {
@@ -7,6 +9,28 @@ const lampMaterials = {
   red: new THREE.MeshBasicMaterial({ color: "#ff3548" }),
   off: new THREE.MeshBasicMaterial({ color: "#242c29" })
 };
+const batteryPixels = new Uint8Array(64 * 40 * 4);
+for (let y = 8; y <= 31; y++) {
+  for (let x = 8; x <= 58; x++) {
+    let color;
+    if (x >= 53) {
+      if (y < 15 || y > 24) continue;
+      color = [255, 255, 255, 255];
+    } else if (x < 12 || x > 48 || y < 12 || y > 27) {
+      color = [255, 255, 255, 255];
+    } else if (x < 19) {
+      color = [245, 57, 55, 255];
+    } else {
+      color = [35, 40, 43, 230];
+    }
+    batteryPixels.set(color, (y * 64 + x) * 4);
+  }
+}
+const batteryTexture = new THREE.DataTexture(batteryPixels, 64, 40, THREE.RGBAFormat);
+batteryTexture.magFilter = THREE.NearestFilter;
+batteryTexture.minFilter = THREE.NearestFilter;
+batteryTexture.needsUpdate = true;
+const batteryMaterial = new THREE.SpriteMaterial({ map: batteryTexture, transparent: true, depthTest: false });
 
 export function addCrossStreetSurroundings(object, { box }, halfRoadWidth = 5) {
   const colors = ["#d0c3b9", "#c5d5d4", "#e7d8c3", "#9eb2bc"];
@@ -59,21 +83,11 @@ export function updateCrossTraffic(crossing, dt) {
   crossing.object.visible = Math.abs(crossing.object.position.x) < 16;
 }
 
-function contactInterval(start, end, radius) {
-  const delta = end - start;
-  if (Math.abs(delta) < 1e-9) return Math.abs(start) < radius ? [0, 1] : null;
-  const a = (-radius - start) / delta;
-  const b = (radius - start) / delta;
-  const first = Math.max(0, Math.min(a, b));
-  const last = Math.min(1, Math.max(a, b));
-  return first <= last ? [first, last] : null;
-}
-
-export function collidesWithCrossTraffic(crossing, oldX, oldZ, z, oldPlayerX, playerX, playerZ) {
+export function collidesWithCrossTraffic(crossing, oldX, oldZ, z, oldPlayerX, playerX, playerZ, oldPlayerZ = playerZ) {
   const halfWidth = (crossing.width / 2 + 0.7) * 0.8;
   const halfDepth = (crossing.depth / 2 + 1.4) * 0.8;
   const x = contactInterval(oldX - oldPlayerX, crossing.object.position.x - playerX, halfWidth);
-  const depth = contactInterval(oldZ - playerZ, z - playerZ, halfDepth);
+  const depth = contactInterval(oldZ - oldPlayerZ, z - playerZ, halfDepth);
   return Boolean(x && depth && Math.max(x[0], depth[0]) <= Math.min(x[1], depth[1]));
 }
 
@@ -118,6 +132,10 @@ export function drivingSpeed(baseSpeed, held) {
   return baseSpeed * (held ? 1.5 : 1);
 }
 
+export function isAccelerating(held, pursuit) {
+  return held || pursuit?.state === "chasing";
+}
+
 export function updateSignal(signal, dt, speed, playerZ) {
   const previousZ = signal.object.position.z;
   const previousTime = signal.elapsed;
@@ -134,20 +152,57 @@ export function updateSignal(signal, dt, speed, playerZ) {
   return null;
 }
 
-export function createPursuit(object, playerX, playerZ) {
-  object.position.set(playerX, 0, playerZ + 12);
-  return { object, remaining: 10, elapsed: 0 };
+export function choosePursuitLane(playerX, playerZ, hazards) {
+  const candidates = [playerX, ...[-3, 0, 3].sort((a, b) => Math.abs(a - playerX) - Math.abs(b - playerX))];
+  return candidates.find(x => hazards.every(hazard => !collidesWithHazard(hazard, x, playerZ + 5))) ?? null;
 }
 
-export function updatePursuit(pursuit, dt, playerX, playerZ) {
-  pursuit.elapsed += dt;
-  pursuit.remaining = Math.max(0, 10 - pursuit.elapsed);
-  pursuit.object.position.x += (playerX - pursuit.object.position.x) * Math.min(1, dt * 3);
-  const targetZ = playerZ + (pursuit.remaining > 0 ? 5 : 22);
-  pursuit.object.position.z += (targetZ - pursuit.object.position.z) * Math.min(1, dt * 3);
-  const red = Math.floor(pursuit.elapsed * 10) % 2 === 0;
-  for (const lamp of pursuit.object.userData.beacons) {
-    lamp.visible = lamp.userData.red === red;
+export function createPursuit(object, playerX, playerZ) {
+  object.position.set(playerX, 0, playerZ + 5);
+  return { object, remaining: 10, elapsed: 0, state: "chasing", exitElapsed: 0, smoke: null, battery: null };
+}
+
+export function endPursuit(pursuit, reason) {
+  if (pursuit.state !== "chasing") return;
+  if (!["battery", "crash"].includes(reason)) throw new Error("Motivo de fin de persecución no válido.");
+  pursuit.state = reason;
+  pursuit.remaining = 0;
+  pursuit.exitElapsed = 0;
+  for (const lamp of pursuit.object.userData.beacons) lamp.visible = false;
+  if (reason === "battery") {
+    pursuit.battery = new THREE.Sprite(batteryMaterial);
+    pursuit.battery.position.set(0, 3.8, 0);
+    pursuit.battery.scale.set(2.8, 1.75, 1);
+    pursuit.object.add(pursuit.battery);
+  } else {
+    pursuit.object.rotation.set(-0.12, 0, 0.1);
+    pursuit.smoke = createSmoke(pursuit.object);
   }
-  return pursuit.remaining === 0;
+}
+
+export function updatePursuit(pursuit, dt, playerX, playerZ, speed = 23) {
+  if (pursuit.state === "chasing") {
+    pursuit.elapsed += dt;
+    pursuit.remaining = Math.max(0, 10 - pursuit.elapsed);
+    pursuit.object.position.x += (playerX - pursuit.object.position.x) * Math.min(1, dt * 3);
+    pursuit.object.position.z += (playerZ + 5 - pursuit.object.position.z) * Math.min(1, dt * 3);
+    const red = Math.floor(pursuit.elapsed * 10) % 2 === 0;
+    for (const lamp of pursuit.object.userData.beacons) lamp.visible = lamp.userData.red === red;
+    return false;
+  }
+  const oldElapsed = pursuit.exitElapsed;
+  pursuit.exitElapsed += dt;
+  if (pursuit.state === "battery") {
+    const sputterTime = Math.max(0, Math.min(pursuit.exitElapsed, 0.8) - oldElapsed);
+    pursuit.object.position.z += sputterTime * 2 + (dt - sputterTime) * speed;
+    pursuit.object.rotation.z = Math.sin(pursuit.exitElapsed * 20) * 0.04 * Math.max(0, 1 - pursuit.exitElapsed / 0.8);
+    pursuit.battery.visible = Math.floor(pursuit.exitElapsed * 4) % 2 === 0;
+    for (const lamp of pursuit.object.userData.beacons) {
+      lamp.visible = pursuit.exitElapsed < 0.65 && Math.floor(pursuit.exitElapsed * 12) % 2 === 0;
+    }
+  } else {
+    pursuit.object.position.z += speed * dt;
+    updateSmoke(pursuit.smoke, dt);
+  }
+  return pursuit.object.position.z > 40;
 }

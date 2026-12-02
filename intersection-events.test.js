@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { createIntersection, createSignal, updateSignal, drivingSpeed, createPursuit, updatePursuit, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
+import { createIntersection, createSignal, updateSignal, drivingSpeed, isAccelerating, choosePursuitLane, createPursuit, updatePursuit, endPursuit, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
+import { collidesWithHazard, collidesWithMovingHazard, getRunSpeed } from "./road-hazards.js";
 
 const helpers = { box() {} };
 
@@ -55,6 +56,20 @@ test("signals approach in green, flash yellow, and boosting can beat a red cross
   }
 });
 
+test("unboosted driving still crosses on red as the normal speed increases", () => {
+  for (const startingDistance of [0, 500, 1200, 1900]) {
+    let distance = startingDistance;
+    const signal = createSignal(getRunSpeed(distance), 3, helpers);
+    let result = null;
+    while (!signal.passed) {
+      const speed = getRunSpeed(distance);
+      distance += speed * 0.05;
+      result = updateSignal(signal, 0.05, speed, 3);
+    }
+    assert.equal(result, "violation");
+  }
+});
+
 test("holding the accelerator boosts every run speed without a signal and releasing restores normal speed", () => {
   for (const base of [23, 30, 42]) {
     assert.equal(drivingSpeed(base, true), base * 1.5);
@@ -78,10 +93,12 @@ test("crossings use the light at contact, not a later red in the same frame", ()
   assert.equal(updateSignal(boundary, 0.05, 23, 3), "violation");
 });
 
-test("a pursuit follows at a safe distance, alternates beacons, and stops following after ten seconds", () => {
+test("a pursuit forces acceleration until the patrol loses power, then leaves with a visible delay", () => {
   const car = new THREE.Group();
   car.userData.beacons = [true, false].map(red => ({ userData: { red }, visible: false }));
   const pursuit = createPursuit(car, 0, 3);
+  assert.equal(isAccelerating(false, pursuit), true);
+  assert.equal(drivingSpeed(23, isAccelerating(false, pursuit)), 34.5);
   updatePursuit(pursuit, 0.05, 3, 3);
   const first = car.userData.beacons[0].visible;
   updatePursuit(pursuit, 0.1, 3, 3);
@@ -90,9 +107,91 @@ test("a pursuit follows at a safe distance, alternates beacons, and stops follow
   assert.ok(car.position.z >= 8);
   updatePursuit(pursuit, 9.8, 3, 3);
   assert.ok(pursuit.remaining > 0);
-  assert.equal(updatePursuit(pursuit, 0.05, 3, 3), true);
+  assert.equal(updatePursuit(pursuit, 0.05, 3, 3), false);
   assert.equal(pursuit.remaining, 0);
-  assert.ok(car.position.z > 8);
+  endPursuit(pursuit, "battery");
+  assert.ok(pursuit.battery.isSprite);
+  assert.equal(pursuit.battery.parent, car);
+  assert.equal(pursuit.battery.visible, true);
+  assert.equal(isAccelerating(false, pursuit), false);
+  assert.equal(isAccelerating(true, pursuit), true);
+  const stoppedZ = car.position.z;
+  updatePursuit(pursuit, 0.4, -3, 3, 23);
+  assert.equal(pursuit.battery.visible, false);
+  assert.ok(car.position.z > stoppedZ && car.position.z < stoppedZ + 1);
+  assert.ok(Math.abs(car.rotation.z) > 0);
+  updatePursuit(pursuit, 0.1, -3, 3, 23);
+  assert.equal(pursuit.battery.visible, true);
+  assert.equal(updatePursuit(pursuit, 2, -3, 3, 23), true);
+  assert.ok(car.userData.beacons.every(lamp => !lamp.visible));
+});
+
+test("a patrol enters in a clear lane and waits if every lane is blocked", () => {
+  const hazard = x => {
+    const object = new THREE.Group();
+    object.position.set(x, 0, 8);
+    return { object, active: true, width: 2.5, depth: 2.3 };
+  };
+  const behind = hazard(0);
+  behind.object.position.z = 15;
+  assert.equal(choosePursuitLane(0, 3, [behind]), 0);
+  const center = hazard(0);
+  const side = choosePursuitLane(0, 3, [center]);
+  assert.ok(side === -3 || side === 3);
+  const car = new THREE.Group();
+  car.userData.beacons = [];
+  const patrol = createPursuit(car, side, 3);
+  assert.equal(collidesWithHazard(center, car.position.x, car.position.z), false);
+  assert.equal(choosePursuitLane(0, 3, [center, hazard(-3), hazard(3)]), null);
+  center.active = false;
+  assert.equal(choosePursuitLane(0, 3, [center, hazard(-3), hazard(3)]), 0);
+  assert.equal(patrol.state, "chasing");
+});
+
+test("a patrol can follow the player into a damaging obstacle and falls behind smoking", () => {
+  const car = new THREE.Group();
+  car.userData.beacons = [true, false].map(red => ({ userData: { red }, visible: false }));
+  const pursuit = createPursuit(car, 0, 3);
+  car.position.z = 8;
+  const obstacle = { object: new THREE.Group(), type: "pothole", active: true, width: 2.5, depth: 2.3, effects: {} };
+  obstacle.object.position.set(0, 0, 2);
+  assert.equal(collidesWithHazard(obstacle, 3, 3), false);
+  let hit = false;
+  for (let i = 0; i < 3 && !hit; i++) {
+    const oldCar = car.position.clone();
+    const oldObstacle = obstacle.object.position.clone();
+    updatePursuit(pursuit, 0.05, 3, 3, 63);
+    obstacle.object.position.z += 63 * 0.05;
+    hit = collidesWithMovingHazard(obstacle, oldObstacle, oldCar, car.position);
+  }
+  assert.equal(hit, true);
+  endPursuit(pursuit, "crash");
+  assert.equal(isAccelerating(false, pursuit), false);
+  assert.ok(pursuit.smoke.children.length > 0);
+  const before = car.position.z;
+  updatePursuit(pursuit, 0.2, -3, 3, 23);
+  assert.ok(car.position.z > before);
+  assert.ok(pursuit.smoke.userData.elapsed > 0);
+  assert.ok(car.userData.beacons.every(lamp => !lamp.visible));
+  assert.equal(updatePursuit(pursuit, 2, 0, 3, 23), true);
+});
+
+test("patrol collision sweeps moving obstacles but ignores passable and inactive hazards", () => {
+  const object = new THREE.Group();
+  object.position.set(0, 0, 12);
+  const hazard = { object, active: true, type: "car", width: 1.85, depth: 3.3, effects: {} };
+  const previousHazard = new THREE.Vector3(0, 0, 0);
+  const patrol = new THREE.Vector3(0, 0, 7);
+  assert.equal(collidesWithMovingHazard(hazard, previousHazard, patrol, patrol), true);
+  hazard.active = false;
+  assert.equal(collidesWithMovingHazard(hazard, previousHazard, patrol, patrol), false);
+  hazard.active = true;
+  patrol.x = 3;
+  assert.equal(collidesWithMovingHazard(hazard, previousHazard, patrol, patrol), false);
+  hazard.effects.hole = new THREE.Group();
+  hazard.effects.hole.scale.set(0.1, 1, 0.1);
+  patrol.set(1.2, 0, 7);
+  assert.equal(collidesWithMovingHazard(hazard, previousHazard, patrol, patrol), false);
 });
 
 test("crossing cars and buses remain avoidable even at the maximum possible approach speed", () => {
@@ -129,4 +228,5 @@ test("crossing collisions account for movement between frames", () => {
   vehicle.position.x = 0;
   assert.equal(collidesWithCrossTraffic(crossing, 0, 0, 6, 0, 0, 3), true);
   assert.equal(collidesWithCrossTraffic(crossing, 0, 0, 6, 3, 3, 3), false);
+  assert.equal(collidesWithCrossTraffic(crossing, 0, 0, 7, 0, 0, 8, 12), true);
 });
