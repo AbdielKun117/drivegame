@@ -14,7 +14,7 @@ npm run dev
 Abre la dirección local que muestra Vite. El juego no se ejecuta abriendo `index.html` directamente.
 
 - Pulsa **Jugar** en el menú principal: la escena ocupa toda la ventana del navegador y se adapta al tamaño y orientación del teléfono. No oculta las barras del navegador.
-- El menú muestra una calle estilizada de Hermosillo desde la banqueta, con carros, camiones y peatones en movimiento y el Cerro de la Campana al fondo. Al jugar, tu carro pasa y la cámara lo sigue durante un segundo; el paisaje y el tráfico continúan en la partida, y los vehículos del menú tienen colisiones. La transición está activada por defecto y puedes desactivarla en Configuración, incluso cuando el dispositivo solicita reducir el movimiento.
+- El menú muestra una calle estilizada de Hermosillo desde la banqueta, con carros, camiones y peatones en movimiento y el Cerro de la Campana al fondo. Al jugar, tu carro pasa y la cámara lo sigue durante un segundo; el paisaje y el tráfico continúan en la partida, y los vehículos del menú tienen colisiones y conservan sus carriles durante el inicio. La transición está activada por defecto y puedes desactivarla en Configuración, incluso cuando el dispositivo solicita reducir el movimiento.
 - El menú muestra el logo de Bachenora. El manifiesto de la aplicación web proporciona iconos para navegadores y accesos añadidos a la pantalla de inicio; la instalación depende del navegador y de servir el juego por HTTPS o localhost. Es independiente del proyecto Android.
 - Usa el botón de pausa durante la partida para detenerla y elegir **Continuar** o **Finalizar partida**. Finalizar vuelve al menú; después de una colisión, usa **Menú principal**.
 - Computadora: flechas izquierda y derecha.

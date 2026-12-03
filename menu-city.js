@@ -138,7 +138,7 @@ export function transferMenuTraffic(city, scene) {
     object.position.set(lane, 0, z);
     object.rotation.y = 0;
     scene.add(object);
-    return { ...createTrafficVehicle(object, kind), openingTraffic: true, openingSpeed: speed };
+    return { ...createTrafficVehicle(object, kind), maneuver: null, openingTraffic: true, openingSpeed: speed };
   });
 }
 

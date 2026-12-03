@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { createMenuCity, flightProgress, populateMenuTraffic, transferMenuTraffic, updateMenuCity } from "./menu-city.js";
 import { roadPosition } from "./road-curve.js";
 import { collidesWithHazard } from "./road-hazards.js";
+import { updateLaneChange } from "./traffic-events.js";
 
 function makeCity() {
   const scene = new THREE.Scene();
@@ -98,6 +99,34 @@ test("menu traffic becomes collidable game traffic without changing its rendered
   updateMenuCity(city, 2);
   assert.equal(city.userData.traffic.length, 4);
   assert.ok(city.userData.traffic.every(vehicle => vehicle.object.parent === city));
+});
+
+test("opening traffic keeps its lanes and separation for different menu start times", t => {
+  t.mock.method(Math, "random", () => 0);
+  const { scene, city, helpers } = makeCity();
+  for (let time = 0; time < 75; time += 0.5) {
+    populateMenuTraffic(city, helpers);
+    updateMenuCity(city, time);
+    const traffic = transferMenuTraffic(city, scene);
+    const lanes = traffic.map(vehicle => vehicle.object.position.x);
+    for (let step = 0; step < 300; step++) {
+      for (const [index, vehicle] of traffic.entries()) {
+        vehicle.object.position.z += (23 - vehicle.openingSpeed) / 30;
+        updateLaneChange(vehicle, 1 / 30, 0, 3, traffic);
+        assert.equal(vehicle.object.position.x, lanes[index]);
+        assert.equal(collidesWithHazard(vehicle, 0, 3), false);
+      }
+      for (let i = 0; i < traffic.length; i++) {
+        for (let j = i + 1; j < traffic.length; j++) {
+          const a = traffic[i], b = traffic[j];
+          if (a.object.position.x === b.object.position.x) {
+            assert.ok(Math.abs(a.object.position.z - b.object.position.z) > (a.depth + b.depth) / 2);
+          }
+        }
+      }
+    }
+    for (const vehicle of traffic) scene.remove(vehicle.object);
+  }
 });
 
 test("camera flight progresses smoothly and clamps elapsed time", () => {
