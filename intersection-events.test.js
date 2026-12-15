@@ -57,17 +57,30 @@ test("signals approach in green, flash yellow, and boosting can beat a red cross
 });
 
 test("unboosted driving still crosses on red as the normal speed increases", () => {
-  for (const startingDistance of [0, 500, 1200, 1900]) {
-    let distance = startingDistance;
-    const signal = createSignal(getRunSpeed(distance), 3, helpers);
+  for (const startingTime of [0, 15, 40, 60]) {
+    let runTime = startingTime;
+    const signal = createSignal(getRunSpeed(runTime), 3, helpers);
     let result = null;
     while (!signal.passed) {
-      const speed = getRunSpeed(distance);
-      distance += speed * 0.05;
+      const speed = getRunSpeed(runTime);
+      runTime += 0.05;
       result = updateSignal(signal, 0.05, speed, 3);
     }
     assert.equal(result, "violation");
   }
+});
+
+test("holding boost preserves time-based speed progression and releasing uses the current base", () => {
+  let previousSpeed = 0;
+  for (let tick = 0; tick <= 1200; tick++) {
+    const base = getRunSpeed(tick * 0.05);
+    const boosted = drivingSpeed(base, true);
+    assert.ok(boosted >= previousSpeed);
+    assert.equal(drivingSpeed(base, false), base);
+    previousSpeed = boosted;
+  }
+  assert.ok(drivingSpeed(getRunSpeed(10), true) > drivingSpeed(getRunSpeed(3), true));
+  assert.equal(drivingSpeed(getRunSpeed(60), true), 63);
 });
 
 test("holding the accelerator boosts every run speed without a signal and releasing restores normal speed", () => {

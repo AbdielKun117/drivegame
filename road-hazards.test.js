@@ -157,7 +157,7 @@ test("a run grows harder gradually while keeping fewer, more widely spaced obsta
   let lastSpawns = 0;
   for (let tick = 0; tick < 1500; tick++) {
     const time = tick * 0.05;
-    const speed = getRunSpeed(distance);
+    const speed = getRunSpeed(time);
     assert.ok(speed >= previousSpeed && speed <= MAX_SPEED);
     distance += speed * 0.05;
     timer -= 0.05;
@@ -172,7 +172,7 @@ test("a run grows harder gradually while keeping fewer, more widely spaced obsta
   assert.ok(lastSpawns >= 11 && lastSpawns <= 13, `Unexpected late objects: ${lastSpawns}`);
   assert.ok(lastSpawns >= firstSpawns + 3);
   assert.ok(nextSpawnDelay(previousSpeed) * previousSpeed >= 40);
-  assert.ok(getRunSpeed(1400) < MAX_SPEED);
+  assert.ok(getRunSpeed(45) < MAX_SPEED);
   assert.equal(getRunSpeed(distance + 10000), previousSpeed);
 });
 

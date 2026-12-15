@@ -38,7 +38,7 @@ test("rain clouds remain distant and change smoothly with rain and night", () =>
   updateRainVisuals(visuals, 1, 0, 23, 1);
   assert.ok(visuals.cloudMaterial.color.r < day.r);
   const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 200);
-  camera.position.set(0, 7.5, 15);
+  camera.position.set(0, 7.5, 20);
   camera.lookAt(0, 3, -12);
   camera.updateMatrixWorld();
   for (const cloud of visuals.clouds.children) {
@@ -52,47 +52,63 @@ test("rain clouds remain distant and change smoothly with rain and night", () =>
   assert.equal(visuals.rain.visible, false);
 });
 
-test("Cerro de la Campana moves right and behind with distance, then returns with night lights", () => {
+test("Cerro de la Campana moves slowly in the distant background and returns with night lights", () => {
   const scene = new THREE.Scene();
   const hill = createCampanaBackdrop(scene);
-  updateCampanaBackdrop(hill, 100, 0);
+  updateCampanaBackdrop(hill, 0, 0);
   assert.equal(hill.group.visible, true);
   assert.equal(hill.lightMaterial.opacity, 0);
   const start = hill.group.position.clone();
   const startRotation = hill.group.rotation.y;
-  updateCampanaBackdrop(hill, 450, 1);
+  const scale = hill.group.scale.clone();
+  updateCampanaBackdrop(hill, 250, 1);
   assert.ok(hill.group.position.x > start.x);
-  assert.ok(hill.group.position.z > start.z);
-  assert.ok(hill.group.position.length() > 60);
+  assert.ok(hill.group.position.x - start.x < 15);
+  assert.equal(hill.group.position.z, start.z);
   assert.ok(hill.group.rotation.y > startRotation);
+  assert.ok(hill.group.rotation.y < 0.1);
+  assert.deepEqual(hill.group.scale.toArray(), scale.toArray());
   assert.ok(hill.lightMaterial.opacity > 0.9);
-  updateCampanaBackdrop(hill, 900, 1);
-  assert.equal(hill.group.visible, false);
   updateCampanaBackdrop(hill, 2000, 1);
+  assert.equal(hill.group.visible, false);
+  updateCampanaBackdrop(hill, 4450, 1);
   assert.equal(hill.group.visible, true);
-  assert.equal(hill.group.rotation.y, startRotation);
   assert.ok(hill.lightMaterial.opacity > 0.9);
   const hillMesh = hill.group.children.find(child => child.isMesh && child.geometry.attributes.color);
-  const colors = hillMesh.geometry.attributes.color;
-  assert.equal(colors.itemSize, 4);
-  assert.equal(colors.getW(0), 0);
-  assert.ok(Array.from(colors.array).some((value, i) => i % 4 === 3 && value === 1));
+  assert.equal(hillMesh.geometry.attributes.color.itemSize, 3);
+  assert.equal(hillMesh.material.depthWrite, true);
 });
 
-test("the menu hill remains visible and joins the driving backdrop smoothly", () => {
+test("the hill keeps its proportions and fits the driving view on desktop and phone", () => {
   const hill = createCampanaBackdrop(new THREE.Scene());
-  updateCampanaBackdrop(hill, 0, 0, true);
-  assert.equal(hill.group.visible, true);
-  assert.deepEqual(hill.group.position.toArray(), [-24, 0, -136]);
-  assert.deepEqual(hill.group.scale.toArray(), [1.55, 1.85, 1.4]);
-  assert.ok(hill.materials.every(material => material.opacity === 1));
-  updateCampanaBackdrop(hill, 249.99, 1, true);
-  const position = hill.group.position.clone();
-  const scale = hill.group.scale.clone();
-  updateCampanaBackdrop(hill, 250, 1, true);
-  assert.ok(position.distanceTo(hill.group.position) < 0.01);
-  assert.ok(scale.distanceTo(hill.group.scale) < 0.01);
-  assert.equal(hill.group.visible, true);
+  for (const aspect of [16 / 9, 390 / 844]) {
+    updateCampanaBackdrop(hill, 0, 0, aspect);
+    assert.equal(hill.group.visible, true);
+    assert.ok(hill.materials.every(material => material.opacity === 1));
+    assert.deepEqual(hill.group.scale.toArray(), [1.8, 1.8, 1.8]);
+    const camera = new THREE.PerspectiveCamera(verticalFovForAspect(aspect), aspect, 0.1, 500);
+    camera.position.set(0, 7.5, 15);
+    camera.lookAt(0, 3, -12);
+    camera.updateMatrixWorld();
+    const bounds = new THREE.Box3().setFromObject(hill.group);
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        const point = new THREE.Vector3(x, y, bounds.max.z).project(camera);
+        assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1);
+      }
+    }
+    assert.ok(bounds.max.z < -190, "the hill must remain beyond the city");
+  }
+});
+
+test("the hill's foot stays at ground level throughout its movement and return", () => {
+  const hill = createCampanaBackdrop(new THREE.Scene());
+  const surface = hill.group.children.find(child => child.isMesh && child.geometry.attributes.color);
+  for (const distance of [null, 0, 250, 900, 1799, 4450]) {
+    if (distance !== null) updateCampanaBackdrop(hill, distance, 0);
+    const bounds = new THREE.Box3().setFromObject(surface);
+    assert.ok(Math.abs(bounds.min.y) < 1e-6, `the hill is detached from the ground at ${distance}`);
+  }
 });
 
 test("the Campana road and its lights stay attached to the hill surface", () => {
@@ -171,4 +187,27 @@ test("the sun sets below the horizon and rises again while moon and stars follow
   updateSkyVisuals(sky, 65, 1, 1);
   assert.equal(sky.moon.visible, false);
   assert.equal(sky.stars.visible, false);
+});
+
+test("stars cover the upper and side sky in normal and boosted desktop and phone views", () => {
+  const sky = createSkyVisuals(new THREE.Scene());
+  const positions = sky.stars.geometry.attributes.position;
+  for (const aspect of [16 / 9, 2.4, 390 / 844]) {
+    for (const boost of [0, 1]) {
+      const camera = new THREE.PerspectiveCamera(verticalFovForAspect(aspect) + boost * 8, aspect, 0.1, 500);
+      camera.position.set(0, 7.5 + boost * 0.25, 15 + boost * 3.5);
+      camera.lookAt(0, 3, -12);
+      camera.updateMatrixWorld();
+      const regions = Array(6).fill(0);
+      for (let i = 0; i < positions.count; i++) {
+        const point = new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(camera.matrixWorldInverse);
+        if (point.z >= 0) continue;
+        point.applyMatrix4(camera.projectionMatrix);
+        if (Math.abs(point.x) >= 1 || point.y <= 0.25 || point.y >= 1) continue;
+        const column = point.x < -1 / 3 ? 0 : point.x < 1 / 3 ? 1 : 2;
+        regions[column + (point.y > 0.625 ? 3 : 0)]++;
+      }
+      assert.ok(regions.every(count => count >= 3), `missing stars at aspect ${aspect}, boost ${boost}: ${regions}`);
+    }
+  }
 });

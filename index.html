@@ -76,6 +76,13 @@
         </section>
         <div id="game-interface" hidden>
           <svg class="speed-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <defs>
+              <mask id="speed-hill-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+                <rect width="1000" height="1000" fill="white"/>
+                <ellipse cx="0" cy="0" rx="0" ry="0" fill="black"/>
+              </mask>
+            </defs>
+            <g mask="url(#speed-hill-mask)">
             <path pathLength="100" d="M260 200 L-40 -20"/>
             <path pathLength="100" d="M220 290 L-40 150"/>
             <path pathLength="100" d="M180 390 L-40 330"/>
@@ -88,6 +95,11 @@
             <path pathLength="100" d="M800 500 L1040 520"/>
             <path pathLength="100" d="M790 610 L1040 750"/>
             <path pathLength="100" d="M730 730 L1040 1030"/>
+            <path pathLength="100" d="M500 150 L500 -200"/>
+            <path pathLength="100" d="M500 750 L500 1200"/>
+            <path pathLength="100" d="M350 180 L100 -200"/>
+            <path pathLength="100" d="M650 180 L900 -200"/>
+            </g>
           </svg>
           <div class="game-top">
             <div><span class="stat-label">RECORRIDO</span><strong id="score">0 m</strong></div>

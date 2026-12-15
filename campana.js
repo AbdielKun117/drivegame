@@ -2,8 +2,8 @@ import * as THREE from "three";
 
 export function createCampanaBackdrop(scene) {
   const group = new THREE.Group();
-  group.position.set(-25, 0, -120);
-  group.scale.y = 0.7;
+  group.position.set(95, 0, -260);
+  group.scale.setScalar(1.8);
   const positions = [];
   const colors = [];
   const palette = ["#9d9688", "#b2a898", "#827f74", "#a49b85", "#737d66"].map(color => new THREE.Color(color));
@@ -22,13 +22,13 @@ export function createCampanaBackdrop(scene) {
       for (const vertex of [point(ring, i), point(ring + 1, i), point(ring, i + 1),
         point(ring + 1, i), point(ring + 1, i + 1), point(ring, i + 1)]) {
         positions.push(...vertex);
-        colors.push(shade.r, shade.g, shade.b, THREE.MathUtils.smoothstep(vertex[1], 0, 9));
+        colors.push(shade.r, shade.g, shade.b);
       }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const hillMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: 0.05, fog: false });
   group.add(new THREE.Mesh(geometry, hillMaterial));
@@ -87,29 +87,14 @@ export function createCampanaBackdrop(scene) {
   return { group, materials: [hillMaterial, structure, red, road.material], lightMaterial };
 }
 
-export function updateCampanaBackdrop(backdrop, distance, night, continuousStart = false) {
-  const phase = THREE.MathUtils.euclideanModulo(distance, 1900);
-  const progress = Math.min(phase / 900, 1);
-  const visibility = phase < 900 ? THREE.MathUtils.smoothstep(phase, 0, 100) : 0;
-  backdrop.group.position.set(-25 + 145 * progress, 0, -120 + 150 * progress);
-  backdrop.group.rotation.y = 0.85 * THREE.MathUtils.smoothstep(progress, 0, 0.8);
+export function updateCampanaBackdrop(backdrop, distance, night, aspect = 1) {
+  const phase = THREE.MathUtils.euclideanModulo(distance, 4200);
+  const progress = Math.min(phase / 2000, 1);
+  const entrance = distance < 4200 ? 1 : THREE.MathUtils.smoothstep(phase, 0, 250);
+  const visibility = entrance * (1 - THREE.MathUtils.smoothstep(phase, 1800, 2000));
+  backdrop.group.position.set((95 + 85 * progress) * THREE.MathUtils.clamp(aspect * 0.6, 0.15, 1), 0, -260);
+  backdrop.group.rotation.y = 0.45 * progress;
   backdrop.group.visible = visibility > 0;
   for (const material of backdrop.materials) material.opacity = visibility;
   backdrop.lightMaterial.opacity = visibility * night;
-  if (continuousStart && distance < 250) {
-    const blend = THREE.MathUtils.smoothstep(distance, 0, 250);
-    backdrop.group.position.x = THREE.MathUtils.lerp(-24, backdrop.group.position.x, blend);
-    backdrop.group.position.z = THREE.MathUtils.lerp(-136, backdrop.group.position.z, blend);
-    backdrop.group.rotation.y *= blend;
-    backdrop.group.scale.set(
-      THREE.MathUtils.lerp(1.55, 1, blend),
-      THREE.MathUtils.lerp(1.85, 0.7, blend),
-      THREE.MathUtils.lerp(1.4, 1, blend)
-    );
-    backdrop.group.visible = true;
-    for (const material of backdrop.materials) material.opacity = THREE.MathUtils.lerp(1, visibility, blend);
-    backdrop.lightMaterial.opacity = THREE.MathUtils.lerp(1, visibility, blend) * night;
-  } else {
-    backdrop.group.scale.set(1, 0.7, 1);
-  }
 }

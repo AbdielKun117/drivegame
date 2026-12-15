@@ -85,6 +85,7 @@ export function createMenuCity(scene, helpers) {
   mountains.setAttribute("position", new THREE.Float32BufferAttribute(mountainVertices, 3));
   mountains.computeVertexNormals();
   const mountainBackdrop = new THREE.Mesh(mountains, new THREE.MeshLambertMaterial({ color: "#928d80", side: THREE.DoubleSide }));
+  mountainBackdrop.scale.setScalar(2.1);
   scene.add(mountainBackdrop);
 
   const center = createLandmark("gobierno", helpers);

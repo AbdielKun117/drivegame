@@ -52,8 +52,8 @@ export function nextSpawnDelay(speed) {
   return 1.9 - progress * 0.75;
 }
 
-export function getRunSpeed(distance) {
-  return START_SPEED + (MAX_SPEED - START_SPEED) * THREE.MathUtils.clamp(distance / 1900, 0, 1);
+export function getRunSpeed(runTime) {
+  return START_SPEED + (MAX_SPEED - START_SPEED) * THREE.MathUtils.clamp(runTime / 60, 0, 1);
 }
 
 export function hazardCause(type) {

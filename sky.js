@@ -33,10 +33,10 @@ export function getSkyState(runTime, rain, night) {
 export function createSkyVisuals(scene) {
   const sky = new THREE.Group();
   scene.add(sky);
-  const gradientGeometry = new THREE.PlaneGeometry(520, 160, 1, 4);
+  const gradientGeometry = new THREE.PlaneGeometry(1000, 320, 1, 4);
   gradientGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(gradientGeometry.attributes.position.count * 3), 3));
   const gradient = new THREE.Mesh(gradientGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }));
-  gradient.position.set(0, 60, -178);
+  gradient.position.set(0, 100, -350);
   sky.add(gradient);
 
   const peaks = [];
@@ -55,6 +55,7 @@ export function createSkyVisuals(scene) {
   mountainGeometry.setAttribute("position", new THREE.Float32BufferAttribute(mountainVertices, 3));
   const mountainMaterial = new THREE.MeshBasicMaterial({ color: mountainDay, side: THREE.DoubleSide, fog: false });
   const mountains = new THREE.Mesh(mountainGeometry, mountainMaterial);
+  mountains.scale.setScalar(2.3);
   sky.add(mountains);
   const sunMaterial = new THREE.MeshBasicMaterial({ color: "#ffe2a1", transparent: true, depthWrite: false, fog: false });
   const sun = new THREE.Mesh(new THREE.CircleGeometry(5.5, 32), sunMaterial);
@@ -72,10 +73,11 @@ export function createSkyVisuals(scene) {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  for (let i = 0; i < 95; i++) {
-    const x = randomStar() * 210 - 105;
-    const y = 13 + randomStar() * 28;
-    starPositions.push(x, y, -155);
+  for (let i = 0; i < 1600; i++) {
+    const height = randomStar();
+    const angle = randomStar() * Math.PI * 2;
+    const radius = 310 * Math.sqrt(1 - height * height);
+    starPositions.push(Math.cos(angle) * radius, height * 310, Math.sin(angle) * radius);
   }
   const starGeometry = new THREE.BufferGeometry();
   starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
@@ -104,7 +106,7 @@ export function updateSkyVisuals(visuals, runTime, rain, night) {
   const positions = visuals.gradient.geometry.attributes.position;
   const colors = visuals.gradient.geometry.attributes.color;
   for (let i = 0; i < colors.count; i++) {
-    const blend = THREE.MathUtils.smoothstep(positions.getY(i), -80, 80);
+    const blend = THREE.MathUtils.smoothstep(positions.getY(i), -160, 160);
     const color = bottom.clone().lerp(top, blend);
     colors.setXYZ(i, color.r, color.g, color.b);
   }

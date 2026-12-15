@@ -87,8 +87,9 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
 .direction:active { background: #fce5d2; }
 .drive-actions { display: grid; justify-items: center; gap: 8px; max-width: calc(100% - 140px); }
 .speed-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .15s ease-out; overflow: hidden; }
-.accelerating .speed-lines { opacity: .75; }
-.speed-lines path { fill: none; stroke: #fffaf2; stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 18 82; animation: speed-streak .65s linear infinite paused; }
+.accelerating .speed-lines { opacity: .9; }
+#game-interface::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, #35556c40 100%); opacity: var(--boost, 0); }
+.speed-lines path { fill: none; stroke: #fffaf2; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 12 88; animation: speed-streak .4s linear infinite paused; }
 .accelerating .speed-lines path { animation-play-state: running; }
 .speed-lines path:nth-child(4n) { animation-delay: -.16s; }
 .speed-lines path:nth-child(4n + 1) { animation-delay: -.32s; }

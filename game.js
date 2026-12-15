@@ -7,7 +7,7 @@ import { chooseRepairZone, createRepairZone, updateRepairZone, disposeRepairZone
 import { createBus, createPatrol } from "./vehicle-models.js";
 import { createSignal, updateSignal, drivingSpeed, isAccelerating, choosePursuitLane, createPursuit, updatePursuit, endPursuit, createIntersection, createCrossTraffic, updateCrossTraffic, collidesWithCrossTraffic } from "./intersection-events.js";
 import { setupPlayers } from "./player-ui.js";
-import { createSpeedEffects, resetSpeedEffects, updateSpeedEffects } from "./speed-effects.js";
+import { createSpeedEffects, resetSpeedEffects, updateSpeedEffects, updateSpeedLines } from "./speed-effects.js";
 import { createCurvedRoad, createUnderpassGround, updateCurvedRoad, renderOnCurve, renderOnElevation, verticalFovForAspect } from "./road-curve.js";
 import { createCityBlock, createLandmark, chooseLandmark, disposeLandmark } from "./city-scenery.js";
 import { createCampanaBackdrop, updateCampanaBackdrop } from "./campana.js";
@@ -26,6 +26,7 @@ const startButton = document.getElementById("start");
 const mainMenu = document.getElementById("main-menu");
 const playButton = document.getElementById("play");
 const gameInterface = document.getElementById("game-interface");
+const speedLines = document.querySelector(".speed-lines");
 const pauseButton = document.getElementById("pause");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume");
@@ -148,7 +149,7 @@ scene.background = new THREE.Color("#9dc5e9");
 scene.fog = new THREE.Fog("#9dc5e9", 65, 165);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 500);
 camera.position.set(0, 7.5, 15);
-camera.lookAt(0, 0.5, -12);
+camera.lookAt(0, 3, -12);
 const ambientLight = new THREE.HemisphereLight("#f4f8ff", "#9d9b8c", 2.2);
 scene.add(ambientLight);
 const sunlight = new THREE.DirectionalLight("#fff0d3", 2.5);
@@ -291,7 +292,7 @@ let menuFrameTime = null;
 const menuPosition = new THREE.Vector3(-6.1, 1.65, 17);
 const menuTarget = new THREE.Vector3(-13, 11, -130);
 const drivingPosition = new THREE.Vector3(0, 7.5, 15);
-const drivingTarget = new THREE.Vector3(0, 0.5, -12);
+const drivingTarget = new THREE.Vector3(0, 3, -12);
 let lane = 1;
 let obstacles = [];
 let distance = 0;
@@ -414,6 +415,7 @@ function saveOnlineRun(outcome) {
 function releaseDrivingInput() {
   keyAccelerating = false;
   gameInterface.classList.remove("accelerating");
+  gameInterface.style.setProperty("--boost", 0);
   const pointers = [...drivingPointers.keys()];
   drivingPointers.clear();
   for (const id of pointers) {
@@ -460,7 +462,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
       !repairZone && !(landmark && longRoadLandmarks.includes(previousLandmark))) {
     signalTimer -= dt;
     if (signalTimer <= 0 && !overtaker) {
-      signal = createSignal(getRunSpeed(distance), PLAYER_Z, vehicleHelpers);
+      signal = createSignal(getRunSpeed(runTime), PLAYER_Z, vehicleHelpers);
       signal.hasCrossTraffic = Math.random() < 0.6;
       signal.crossTrafficStarted = false;
       scene.add(signal.object);
@@ -478,7 +480,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
     if (signal.hasCrossTraffic && !signal.crossTrafficStarted && signal.object.position.z >= -80) {
       const kind = Math.random() < 0.35 ? "bus" : "car";
       const vehicle = kind === "bus" ? createBus(vehicleHelpers) : createCar("#8ba8ae");
-      const maxApproachSpeed = drivingSpeed(getRunSpeed(distance + 120), true);
+      const maxApproachSpeed = drivingSpeed(getRunSpeed(runTime + 120 / getRunSpeed(runTime)), true);
       crossTraffic = createCrossTraffic(vehicle, kind, Math.random() < 0.5 ? -1 : 1,
         signal.object.position.z, PLAYER_Z, maxApproachSpeed);
       intersection.add(crossTraffic.object);
@@ -526,7 +528,7 @@ function updateSky(dt, speed) {
   streetGlow.transparent = true;
   streetGlow.depthWrite = false;
   streetGlow.opacity = atmosphere.night * 0.3;
-  updateCampanaBackdrop(campana, distance, atmosphere.night, true);
+  updateCampanaBackdrop(campana, distance, atmosphere.night, camera.aspect);
   updateSkyVisuals(skyVisuals, runTime, weather.intensity, atmosphere.night);
   updateRainVisuals(rainVisuals, weather.intensity, dt, speed, atmosphere.night);
 }
@@ -543,8 +545,9 @@ function resize() {
   if (!width || !height) return;
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
-  camera.fov = verticalFovForAspect(camera.aspect);
+  camera.fov = verticalFovForAspect(camera.aspect) + speedEffects.boost * 8;
   camera.updateProjectionMatrix();
+  updateCampanaBackdrop(campana, distance, getAtmosphere(runTime, weather.intensity).night, camera.aspect);
 }
 new ResizeObserver(resize).observe(canvas);
 resize();
@@ -610,9 +613,11 @@ function clearObstacles() {
   pursuitMessageTime = 0;
   releaseDrivingInput();
   resetSpeedEffects(speedEffects);
+  camera.fov = verticalFovForAspect(camera.aspect);
+  camera.updateProjectionMatrix();
   pursuitStatus.hidden = true;
-  camera.position.set(0, 7.5, 15);
-  camera.lookAt(0, 0.5, -12);
+  camera.position.copy(drivingPosition);
+  camera.lookAt(drivingTarget);
 }
 
 function start() {
@@ -791,11 +796,11 @@ function finish(obstacleType) {
 }
 
 function update(dt) {
-  const baseSpeed = getRunSpeed(distance);
+  runTime += dt;
+  const baseSpeed = getRunSpeed(runTime);
   const accelerating = isAccelerating(keyAccelerating || drivingPointers.size > 0, pursuit);
   gameInterface.classList.toggle("accelerating", accelerating);
   const speed = drivingSpeed(baseSpeed, accelerating);
-  runTime += dt;
   const crossingActive = signal && signal.hasCrossTraffic && signal.object.position.z < PLAYER_Z + 15;
   const weatherTransition = updateWeather(weather, dt, runTime, Math.random, !crossingActive);
   if (weatherTransition === "started") memeSpawned = false;
@@ -812,7 +817,8 @@ function update(dt) {
   player.rotation.z = -deltaX * 0.045;
   updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit);
   if (!playing) return;
-  updateSpeedEffects(speedEffects, dt, accelerating, player, Boolean(pursuit), camera);
+  updateSpeedEffects(speedEffects, dt, accelerating, player, Boolean(pursuit), camera, drivingPosition, drivingTarget);
+  gameInterface.style.setProperty("--boost", speedEffects.boost);
   for (const item of movingScenery) {
     item.object.position.z += speed * dt;
     if (item.object.position.z > 22) item.object.position.z -= item.length;
@@ -989,7 +995,7 @@ function frame(time) {
   if (incidentView > 0) {
     camera.fov = cameraFov + 13 * incidentView * Math.min(camera.aspect, 1);
     camera.updateProjectionMatrix();
-    camera.lookAt(0, 0.5 + 2.5 * incidentView, -12);
+    camera.lookAt(0, drivingTarget.y + 2.5 * incidentView, -12);
   }
   const bridgeCenter = landmark && previousLandmark === "puente-elevado" ? landmark.position.z : null;
   const underpassCenter = landmark && previousLandmark === "desnivel" ? landmark.position.z : null;
@@ -1002,6 +1008,7 @@ function frame(time) {
     ...movingScenery.map(item => item.object),
     ...obstacles.map(obstacle => obstacle.object),
     ...speedEffects.trails.map(trail => trail.mesh),
+    speedEffects.airflow,
     landmark, overtaker?.object, signal?.object, intersection, pursuit?.object
   ];
   const roadObjects = [
@@ -1009,6 +1016,7 @@ function frame(time) {
     ...obstacles.map(obstacle => obstacle.object),
     ...menuCity.userData.pedestrians.map(person => person.object),
     ...speedEffects.trails.map(trail => trail.mesh),
+    speedEffects.airflow,
     overtaker?.object, signal?.object, intersection, pursuit?.object, player
   ];
   const rainVisible = rainVisuals.rain.visible;
@@ -1019,7 +1027,10 @@ function frame(time) {
     rainVisuals.clouds.visible = false;
   }
   try {
-    renderOnElevation(() => renderOnCurve(renderer, scene, camera, distance, curvedObjects), elevation,
+    renderOnElevation(() => {
+      if (speedEffects.boost > 0.01) updateSpeedLines(speedLines, camera, campana.group);
+      renderOnCurve(renderer, scene, camera, distance, curvedObjects);
+    }, elevation,
       roadObjects, [camera, rainVisuals.rain, rainVisuals.clouds]);
   } finally {
     rainVisuals.rain.visible = rainVisible;
