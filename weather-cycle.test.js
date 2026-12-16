@@ -52,6 +52,131 @@ test("rain clouds remain distant and change smoothly with rain and night", () =>
   assert.equal(visuals.rain.visible, false);
 });
 
+test("daytime distance fades to warm dust instead of sky blue, with continuous weather transitions", () => {
+  for (const time of [0, 10, 22, 120]) {
+    const { sky, fog } = getAtmosphere(time, 0);
+    assert.ok(sky.b > sky.r, "the upper daytime sky should remain blue");
+    assert.ok(fog.r > fog.g && fog.g > fog.b, "the distant street should fade to warm dust");
+  }
+  const sunset = getAtmosphere(40, 0).fog;
+  assert.ok(sunset.r > sunset.g && sunset.g > sunset.b);
+  const distance = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+  for (const rain of [0, 0.5, 1]) {
+    for (let time = 0; time <= 120; time += 0.25) {
+      const current = getAtmosphere(time, rain).fog;
+      const next = getAtmosphere(time + 0.01, rain).fog;
+      assert.ok(distance(current, next) < 0.003, `a fog color jump at ${time}, rain ${rain}`);
+    }
+  }
+  assert.ok(distance(getAtmosphere(10, 0).fog, getAtmosphere(10, 1).fog) > 0.1);
+  assert.ok(distance(getAtmosphere(60, 0).fog, getAtmosphere(60, 0).sky) < 1e-6);
+});
+
+test("the sky and mountain bases meet the street haze without a blue band or a hard upper sky edge", () => {
+  const visuals = createSkyVisuals(new THREE.Scene());
+  const distance = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+  for (const time of [0, 22, 40, 55, 78, 98, 120]) {
+    for (const rain of [0, 1]) {
+      const atmosphere = getAtmosphere(time, rain);
+      updateSkyVisuals(visuals, time, rain, atmosphere.night);
+      const positions = visuals.gradient.geometry.attributes.position;
+      const colors = visuals.gradient.geometry.attributes.color;
+      for (let i = 0; i < positions.count; i++) {
+        const height = positions.getY(i) + visuals.gradient.position.y;
+        const color = new THREE.Color().fromBufferAttribute(colors, i);
+        if (height <= 0) assert.ok(distance(color, atmosphere.fog) < 1e-6);
+        if (height >= 240) assert.ok(distance(color, atmosphere.sky) < 1e-6);
+      }
+      const mountainPositions = visuals.mountains.geometry.attributes.position;
+      const mountainColors = visuals.mountains.geometry.attributes.color;
+      for (let i = 0; i < mountainPositions.count; i++) {
+        const color = new THREE.Color().fromBufferAttribute(mountainColors, i);
+        if (mountainPositions.getY(i) <= 0) {
+          assert.ok(distance(color, atmosphere.fog) < 1e-6, "mountain bases should blend with the same haze as the street");
+        } else {
+          assert.ok(distance(color, atmosphere.fog) > 0.001, "mountain ridges should remain visible above the haze");
+        }
+      }
+    }
+  }
+});
+
+test("the gradient and mountain range extend past both edges of wide and zoomed-out views", () => {
+  const visuals = createSkyVisuals(new THREE.Scene());
+  const raycaster = new THREE.Raycaster();
+  for (const aspect of [390 / 844, 1, 16 / 9, 2.4, 3.55]) {
+    for (const mode of ["driving", "boost", "pursuit", "bridge", "menu"]) {
+      const boost = mode === "boost" || mode === "pursuit" || mode === "bridge";
+      const camera = new THREE.PerspectiveCamera(verticalFovForAspect(aspect) + (boost ? 8 : 0) +
+        (mode === "bridge" ? 13 * Math.min(aspect, 1) : 0), aspect, 0.1, 500);
+      if (mode === "menu") {
+        camera.position.set(-6.1, 1.65, 17);
+        camera.lookAt(-13, 11, -130);
+      } else {
+        camera.position.set(0, mode === "pursuit" ? 9.25 : 7.5, mode === "pursuit" ? 25.5 : 15);
+        camera.lookAt(0, mode === "bridge" ? 5.5 : 3, -12);
+      }
+      camera.updateMatrixWorld();
+      visuals.sky.updateMatrixWorld(true);
+      for (const x of [-0.99, 0.99]) {
+        for (const y of [-0.15, 0.4, 0.9]) {
+          raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+          const hit = raycaster.intersectObject(visuals.gradient)[0];
+          assert.ok(hit, `gradient missing at ${aspect}, ${mode}, ${x}, ${y}`);
+          assert.ok(hit.point.clone().project(camera).z < 1, `gradient beyond camera far plane at ${aspect}, ${mode}`);
+        }
+        const horizon = new THREE.Vector3(0, 0, -326.6).project(camera).y;
+        raycaster.setFromCamera(new THREE.Vector2(x, horizon), camera);
+        const hit = raycaster.intersectObject(visuals.mountains)[0];
+        assert.ok(hit, `mountains missing at ${aspect}, ${mode}, ${x}`);
+        assert.ok(hit.point.clone().project(camera).z < 1, `mountains beyond camera far plane at ${aspect}, ${mode}`);
+      }
+    }
+  }
+});
+
+test("sun and moon are behind the mountain range and the setting sun is occluded", () => {
+  const visuals = createSkyVisuals(new THREE.Scene());
+  const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 500);
+  camera.position.set(0, 7.5, 15);
+  camera.lookAt(0, 3, -12);
+  camera.updateMatrixWorld();
+  visuals.sky.updateMatrixWorld(true);
+  const mountainZ = visuals.mountains.position.z - 142 * visuals.mountains.scale.z;
+  assert.ok(visuals.sun.position.z < mountainZ);
+  assert.ok(visuals.moon.position.z < mountainZ);
+  assert.ok(visuals.sun.position.z > visuals.gradient.position.z);
+  const raycaster = new THREE.Raycaster();
+  const sunCovered = time => {
+    updateSkyVisuals(visuals, time, 0, getAtmosphere(time, 0).night);
+    const direction = visuals.sun.position.clone().sub(camera.position).normalize();
+    raycaster.set(camera.position, direction);
+    const mountain = raycaster.intersectObject(visuals.mountains)[0];
+    return mountain && mountain.distance < camera.position.distanceTo(visuals.sun.position);
+  };
+  assert.ok(!sunCovered(10), "the daytime sun should remain visible");
+  assert.ok(sunCovered(48), "the setting sun should pass behind the mountains");
+});
+
+test("day and rain clouds remain distributed across ultrawide views", () => {
+  const clear = createSkyVisuals(new THREE.Scene()).clouds;
+  const storm = createRainVisuals(new THREE.Scene()).clouds;
+  const camera = new THREE.PerspectiveCamera(60, 3.55, 0.1, 500);
+  camera.position.set(0, 9.25, 25.5);
+  camera.lookAt(0, 3, -12);
+  camera.updateMatrixWorld();
+  for (const clouds of [clear, storm]) {
+    const regions = Array(4).fill(0);
+    for (const cloud of clouds.children) {
+      const point = cloud.position.clone().project(camera);
+      if (point.x >= -1 && point.x < 1 && point.y >= -1 && point.y <= 1) {
+        regions[Math.floor((point.x + 1) * 2)]++;
+      }
+    }
+    assert.ok(regions.every(count => count > 0), `cloudless screen region: ${regions}`);
+  }
+});
+
 test("Cerro de la Campana moves slowly in the distant background and returns with night lights", () => {
   const scene = new THREE.Scene();
   const hill = createCampanaBackdrop(scene);
@@ -168,12 +293,12 @@ test("the sun sets below the horizon and rises again while moon and stars follow
   const sky = createSkyVisuals(new THREE.Scene());
   updateSkyVisuals(sky, 10, 0, 0);
   assert.equal(sky.mountains.visible, true);
-  const dayMountain = sky.mountainMaterial.color.clone();
+  const dayMountain = sky.mountains.geometry.attributes.color.array.slice();
   assert.equal(sky.sun.visible, true);
   assert.equal(sky.stars.visible, false);
   updateSkyVisuals(sky, 65, 0, 1);
   assert.equal(sky.mountains.visible, true);
-  assert.notDeepEqual(sky.mountainMaterial.color.toArray(), dayMountain.toArray());
+  assert.notDeepEqual(sky.mountains.geometry.attributes.color.array, dayMountain);
   assert.equal(sky.sun.visible, false);
   assert.equal(sky.moon.visible, true);
   assert.equal(sky.stars.visible, true);
@@ -192,7 +317,7 @@ test("the sun sets below the horizon and rises again while moon and stars follow
 test("stars cover the upper and side sky in normal and boosted desktop and phone views", () => {
   const sky = createSkyVisuals(new THREE.Scene());
   const positions = sky.stars.geometry.attributes.position;
-  for (const aspect of [16 / 9, 2.4, 390 / 844]) {
+  for (const aspect of [16 / 9, 2.4, 3.55, 390 / 844]) {
     for (const boost of [0, 1]) {
       const camera = new THREE.PerspectiveCamera(verticalFovForAspect(aspect) + boost * 8, aspect, 0.1, 500);
       camera.position.set(0, 7.5 + boost * 0.25, 15 + boost * 3.5);

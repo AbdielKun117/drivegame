@@ -75,19 +75,6 @@ export function createMenuCity(scene, helpers) {
   });
   city.add(foliage);
 
-  const mountainVertices = [];
-  const mountainHeight = x => 16 + 8 * Math.sin(x * 0.045) + 4 * Math.sin(x * 0.11);
-  for (let x = -220; x < 220; x += 16) {
-    mountainVertices.push(x, -1, -158, x + 16, -1, -158, x, mountainHeight(x), -158,
-      x, mountainHeight(x), -158, x + 16, -1, -158, x + 16, mountainHeight(x + 16), -158);
-  }
-  const mountains = new THREE.BufferGeometry();
-  mountains.setAttribute("position", new THREE.Float32BufferAttribute(mountainVertices, 3));
-  mountains.computeVertexNormals();
-  const mountainBackdrop = new THREE.Mesh(mountains, new THREE.MeshLambertMaterial({ color: "#928d80", side: THREE.DoubleSide }));
-  mountainBackdrop.scale.setScalar(2.1);
-  scene.add(mountainBackdrop);
-
   const center = createLandmark("gobierno", helpers);
   center.position.set(58, 0, -35);
   city.add(center);

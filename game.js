@@ -146,7 +146,9 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#9dc5e9");
-scene.fog = new THREE.Fog("#9dc5e9", 65, 165);
+const drivingFogNear = 65;
+const drivingFogFar = 165;
+scene.fog = new THREE.Fog(getAtmosphere(0, 0).fog, drivingFogNear, drivingFogFar);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 500);
 camera.position.set(0, 7.5, 15);
 camera.lookAt(0, 3, -12);
@@ -514,7 +516,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
 function updateSky(dt, speed) {
   const atmosphere = getAtmosphere(runTime, weather.intensity);
   scene.background.copy(atmosphere.sky);
-  scene.fog.color.copy(scene.background);
+  scene.fog.color.copy(atmosphere.fog);
   sunlight.intensity = atmosphere.sun;
   ambientLight.intensity = atmosphere.ambient;
   playerHeadlights.visible = atmosphere.night > 0.3;
@@ -673,7 +675,7 @@ function start() {
   void audio.start();
   playButton.blur();
   startButton.blur();
-  flyCamera(drivingPosition, drivingTarget, 100, 400, fromMenu ? 1000 : 450, () => {
+  flyCamera(drivingPosition, drivingTarget, drivingFogNear, drivingFogFar, fromMenu ? 1000 : 450, () => {
     mainMenu.hidden = true;
     mainMenu.inert = false;
     mainMenu.classList.remove("is-leaving");
@@ -806,9 +808,6 @@ function update(dt) {
   if (weatherTransition === "started") memeSpawned = false;
   updateSky(dt, speed);
   distance += speed * dt;
-  const sceneryFade = THREE.MathUtils.smoothstep(distance, 120, 350);
-  scene.fog.near = THREE.MathUtils.lerp(100, 65, sceneryFade);
-  scene.fog.far = THREE.MathUtils.lerp(400, 165, sceneryFade);
   scoreElement.textContent = `${Math.floor(distance)} m`;
   const deltaX = LANES[lane] - player.position.x;
   const previousPlayerX = player.position.x;

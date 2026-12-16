@@ -33,14 +33,14 @@ export function getSkyState(runTime, rain, night) {
 export function createSkyVisuals(scene) {
   const sky = new THREE.Group();
   scene.add(sky);
-  const gradientGeometry = new THREE.PlaneGeometry(1000, 320, 1, 4);
+  const gradientGeometry = new THREE.PlaneGeometry(8000, 800, 1, 40);
   gradientGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(gradientGeometry.attributes.position.count * 3), 3));
   const gradient = new THREE.Mesh(gradientGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }));
   gradient.position.set(0, 100, -350);
   sky.add(gradient);
 
   const peaks = [];
-  for (let x = -180; x <= 180; x += 8) {
+  for (let x = -2000; x <= 2000; x += 8) {
     const height = 6.5 + 2.7 * Math.sin(x * 0.045) + 1.8 * Math.sin(x * 0.13) + 0.8 * Math.cos(x * 0.29);
     peaks.push([x, height]);
   }
@@ -53,18 +53,21 @@ export function createSkyVisuals(scene) {
   }
   const mountainGeometry = new THREE.BufferGeometry();
   mountainGeometry.setAttribute("position", new THREE.Float32BufferAttribute(mountainVertices, 3));
-  const mountainMaterial = new THREE.MeshBasicMaterial({ color: mountainDay, side: THREE.DoubleSide, fog: false });
+  mountainGeometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(mountainVertices.length), 3));
+  const mountainMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
   const mountains = new THREE.Mesh(mountainGeometry, mountainMaterial);
   mountains.scale.setScalar(2.3);
   sky.add(mountains);
   const sunMaterial = new THREE.MeshBasicMaterial({ color: "#ffe2a1", transparent: true, depthWrite: false, fog: false });
   const sun = new THREE.Mesh(new THREE.CircleGeometry(5.5, 32), sunMaterial);
-  sun.position.set(0, 25, -150);
+  sun.position.set(0, 25 * 2.1, -340);
+  sun.scale.setScalar(2.1);
   sky.add(sun);
 
   const moonMaterial = new THREE.MeshBasicMaterial({ color: "#f6f2dd", transparent: true, depthWrite: false, fog: false });
   const moon = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), moonMaterial);
-  moon.position.set(45, 15, -148);
+  moon.position.set(45 * 2.1, 15 * 2.1, -340);
+  moon.scale.setScalar(2.1);
   sky.add(moon);
 
   const starPositions = [];
@@ -88,7 +91,9 @@ export function createSkyVisuals(scene) {
 
   const clouds = new THREE.Group();
   const cloudMaterial = new THREE.MeshBasicMaterial({ color: "#f8f7ef", transparent: true, depthWrite: false, fog: false });
-  for (const [x, y, z] of [[-72, 16, -115], [-42, 16, -130], [12, 19, -125], [62, 16, -130], [92, 20, -145]]) {
+  for (const [x, y, z] of [[-260, 20, -145], [-205, 17, -135], [-150, 21, -145], [-110, 18, -125],
+    [-72, 16, -115], [-42, 16, -130], [12, 19, -125], [62, 16, -130], [92, 20, -145],
+    [140, 17, -130], [185, 21, -145], [235, 18, -135], [280, 20, -145]]) {
     const cloud = createCloud(cloudMaterial);
     cloud.position.set(x, y, z);
     clouds.add(cloud);
@@ -99,21 +104,34 @@ export function createSkyVisuals(scene) {
 
 export function updateSkyVisuals(visuals, runTime, rain, night) {
   const state = getSkyState(runTime, rain, night);
-  const base = getAtmosphere(runTime, rain).sky;
+  const atmosphere = getAtmosphere(runTime, rain);
+  const base = atmosphere.sky;
   const clearTwilight = state.twilight * (1 - THREE.MathUtils.clamp(rain, 0, 1));
-  const bottom = base.clone().lerp(sunsetHorizon, clearTwilight * 0.65);
+  const bottom = atmosphere.fog.clone().lerp(sunsetHorizon, clearTwilight * 0.65);
   const top = base.clone().lerp(sunsetUpper, clearTwilight * 0.65);
   const positions = visuals.gradient.geometry.attributes.position;
   const colors = visuals.gradient.geometry.attributes.color;
+  const color = new THREE.Color();
   for (let i = 0; i < colors.count; i++) {
-    const blend = THREE.MathUtils.smoothstep(positions.getY(i), -160, 160);
-    const color = bottom.clone().lerp(top, blend);
+    const height = positions.getY(i) + visuals.gradient.position.y;
+    color.copy(atmosphere.fog).lerp(bottom, THREE.MathUtils.smoothstep(height, 0, 25));
+    color.lerp(top, THREE.MathUtils.smoothstep(height, 25, 140));
+    color.lerp(base, THREE.MathUtils.smoothstep(height, 140, 240));
     colors.setXYZ(i, color.r, color.g, color.b);
   }
   colors.needsUpdate = true;
-  visuals.mountainMaterial.color.copy(mountainDay).lerp(mountainSunset, state.twilight * 0.65)
+  const mountain = mountainDay.clone().lerp(mountainSunset, state.twilight * 0.65)
     .lerp(mountainNight, night * 0.8).lerp(mountainRain, rain * 0.5);
-  visuals.sun.position.y = state.sunHeight;
+  const mountainPositions = visuals.mountains.geometry.attributes.position;
+  const mountainColors = visuals.mountains.geometry.attributes.color;
+  for (let i = 0; i < mountainColors.count; i++) {
+    const height = mountainPositions.getY(i) * visuals.mountains.scale.y;
+    const haze = 1 - 0.65 * THREE.MathUtils.smoothstep(height, 0, 30);
+    color.copy(mountain).lerp(atmosphere.fog, haze);
+    mountainColors.setXYZ(i, color.r, color.g, color.b);
+  }
+  mountainColors.needsUpdate = true;
+  visuals.sun.position.y = state.sunHeight * visuals.sun.scale.y;
   visuals.sunMaterial.opacity = state.sunOpacity;
   visuals.sun.visible = state.sunHeight > -5.5 && state.sunOpacity > 0;
   visuals.moonMaterial.opacity = state.moonOpacity;
