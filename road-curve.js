@@ -4,6 +4,7 @@ const PLAYER_Z = 3;
 const ROAD_START = -145;
 const ROAD_END = 45;
 const STEP = 2;
+const INTERSECTION_HALF_DEPTH = 5;
 
 export function verticalFovForAspect(aspect) {
   const minimumHorizontal = THREE.MathUtils.degToRad(40);
@@ -50,7 +51,7 @@ function strip(scene, color, left, right, y) {
   const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
   mesh.frustumCulled = false;
   scene.add(mesh);
-  return { geometry, mesh, vertices, left, right, y };
+  return { geometry, mesh, vertices, left, right, y, segmentCount: count, gapStart: null, gapEnd: null };
 }
 
 export function createUnderpassGround(scene) {
@@ -61,17 +62,42 @@ export function createUnderpassGround(scene) {
 }
 
 export function createCurvedRoad(scene) {
+  const leftShoulder = strip(scene, "#c8c9c4", -5.7, -4.7, 0.13);
+  const rightShoulder = strip(scene, "#c8c9c4", 4.7, 5.7, 0.13);
+  leftShoulder.intersectionGap = true;
+  rightShoulder.intersectionGap = true;
   return [
     strip(scene, "#596169", -4.7, 4.7, 0.04),
-    strip(scene, "#c8c9c4", -5.7, -4.7, 0.13),
-    strip(scene, "#c8c9c4", 4.7, 5.7, 0.13),
+    leftShoulder,
+    rightShoulder,
     strip(scene, "#f2efe1", -4.58, -4.48, 0.15),
     strip(scene, "#f2efe1", 4.48, 4.58, 0.15)
   ];
 }
 
-export function updateCurvedRoad(strips, distance, elevation = () => 0) {
+function updateIntersectionGap(strip, intersectionZ) {
+  const gapStart = Number.isFinite(intersectionZ)
+    ? Math.max(0, Math.min(strip.segmentCount, Math.floor((intersectionZ - INTERSECTION_HALF_DEPTH - ROAD_START) / STEP)))
+    : null;
+  const gapEnd = Number.isFinite(intersectionZ)
+    ? Math.max(gapStart, Math.min(strip.segmentCount, Math.ceil((intersectionZ + INTERSECTION_HALF_DEPTH - ROAD_START) / STEP)))
+    : null;
+  if (strip.gapStart === gapStart && strip.gapEnd === gapEnd) return;
+
+  const indices = [];
+  for (let i = 0; i < strip.segmentCount; i++) {
+    if (gapStart !== null && i >= gapStart && i < gapEnd) continue;
+    const n = i * 2;
+    indices.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+  }
+  strip.geometry.setIndex(indices);
+  strip.gapStart = gapStart;
+  strip.gapEnd = gapEnd;
+}
+
+export function updateCurvedRoad(strips, distance, elevation = () => 0, intersectionZ = null) {
   for (const strip of strips) {
+    if (strip.intersectionGap) updateIntersectionGap(strip, intersectionZ);
     let index = 0;
     for (let z = ROAD_START; z <= ROAD_END; z += STEP) {
       for (const x of [strip.left, strip.right]) {

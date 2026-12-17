@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Capacitor } from "@capacitor/core";
 import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, collidesWithMovingHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
 import { GameAudio, RADIO_STATIONS } from "./audio.js";
 import { createWeather, updateWeather, createRainVisuals, updateRainVisuals, getAtmosphere } from "./weather.js";
@@ -39,6 +40,8 @@ const radioButton = document.getElementById("radio-next");
 const pursuitStatus = document.getElementById("pursuit-status");
 const motionStatus = document.getElementById("motion-status");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const nativeAndroid = Capacitor.getPlatform() === "android";
+document.documentElement.classList.toggle("native-android", nativeAndroid);
 const players = setupPlayers();
 const settingInputs = {
   buttons: document.getElementById("setting-buttons"),
@@ -129,7 +132,7 @@ radioButton.addEventListener("click", () => {
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !nativeAndroid });
 } catch (error) {
   console.error("No se pudo iniciar WebGL.", error);
   kicker.textContent = "NO SE PUDO INICIAR";
@@ -141,7 +144,7 @@ try {
   overlay.hidden = false;
   throw error;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, nativeAndroid ? 1 : 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -267,7 +270,7 @@ const playerHeadlights = createHeadlightBeams(player);
 playerHeadlights.visible = false;
 player.position.z = PLAYER_Z;
 scene.add(player);
-const speedEffects = createSpeedEffects(scene);
+const speedEffects = createSpeedEffects(scene, { lightweight: nativeAndroid });
 audio.setListener(player);
 colorInput.addEventListener("input", () => {
   carColor = colorInput.value;
@@ -817,7 +820,7 @@ function update(dt) {
   updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit);
   if (!playing) return;
   updateSpeedEffects(speedEffects, dt, accelerating, player, Boolean(pursuit), camera, drivingPosition, drivingTarget);
-  gameInterface.style.setProperty("--boost", speedEffects.boost);
+  if (!nativeAndroid) gameInterface.style.setProperty("--boost", speedEffects.boost);
   for (const item of movingScenery) {
     item.object.position.z += speed * dt;
     if (item.object.position.z > 22) item.object.position.z -= item.length;
@@ -1002,7 +1005,7 @@ function frame(time) {
   ground.visible = underpassCenter === null;
   for (const strip of underpassGround) strip.mesh.visible = underpassCenter !== null;
   if (underpassCenter !== null) updateCurvedRoad(underpassGround, distance);
-  updateCurvedRoad(curvedRoad, distance, elevation);
+  updateCurvedRoad(curvedRoad, distance, elevation, intersection?.position.z ?? null);
   const curvedObjects = [
     ...movingScenery.map(item => item.object),
     ...obstacles.map(obstacle => obstacle.object),
@@ -1027,7 +1030,7 @@ function frame(time) {
   }
   try {
     renderOnElevation(() => {
-      if (speedEffects.boost > 0.01) updateSpeedLines(speedLines, camera, campana.group);
+      if (!nativeAndroid && speedEffects.boost > 0.01) updateSpeedLines(speedLines, camera, campana.group);
       renderOnCurve(renderer, scene, camera, distance, curvedObjects);
     }, elevation,
       roadObjects, [camera, rainVisuals.rain, rainVisuals.clouds]);

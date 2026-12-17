@@ -50,6 +50,18 @@ test("road geometry and objects use the same curved frame without changing simul
   assert.equal(object.rotation.y, 0.2);
 });
 
+test("roadside sidewalks open at cross streets and return between intersections", () => {
+  const road = createCurvedRoad(new THREE.Scene());
+  const shoulders = road.filter(strip => strip.intersectionGap);
+  assert.equal(shoulders.length, 2);
+  const fullIndexCount = shoulders[0].geometry.index.count;
+  updateCurvedRoad(road, 0, undefined, 0);
+  assert.ok(shoulders.every(strip => strip.geometry.index.count < fullIndexCount));
+  assert.equal(road[0].geometry.index.count, fullIndexCount);
+  updateCurvedRoad(road, 0);
+  assert.ok(shoulders.every(strip => strip.geometry.index.count === fullIndexCount));
+});
+
 test("a long landmark follows the road separately at each section and restores its coordinates", () => {
   const scene = new THREE.Scene();
   const landmark = new THREE.Group();

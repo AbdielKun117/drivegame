@@ -20,6 +20,14 @@ test("the first driving frame preserves the camera orientation from the intro", 
   assert.ok(new THREE.Vector3(0, 0, 3).project(camera).y > -0.9);
 });
 
+test("the lightweight profile reduces mobile draw calls and trail frequency", () => {
+  const effects = createSpeedEffects(new THREE.Scene(), { lightweight: true });
+  assert.equal(effects.trails.length, 8);
+  assert.equal(effects.airStreaks.length, 4);
+  assert.equal(effects.spawnInterval, 0.13);
+  assert.equal(effects.trailOpacity, 0.48);
+});
+
 test("screen streaks follow the projected forward direction and leave space around the hill", () => {
   const camera = new THREE.PerspectiveCamera(60, 16 / 9);
   camera.position.copy(drivingPosition);

@@ -18,20 +18,21 @@ test("intersection streets extend into four furnished corners without blocking t
   };
   const intersection = createIntersection({ box });
   assert.equal(intersection.children[0].scale.x, 100);
-  for (const x of [-14, 14]) {
-    for (const z of [-11.5, 11.5]) {
+  for (const x of [-16, 16]) {
+    for (const z of [-13, 13]) {
       assert.ok(intersection.children.some(child =>
         child.position.x === x && child.position.z === z && child.scale.y > 4));
     }
   }
   for (const child of intersection.children.filter(mesh => mesh.scale.y > 4)) {
     const bounds = new THREE.Box3().setFromObject(child);
-    assert.ok(bounds.max.x < -4.7 || bounds.min.x > 4.7);
-    assert.ok(bounds.max.z < -5 || bounds.min.z > 5);
+    assert.ok(bounds.max.x < -5.7 || bounds.min.x > 5.7);
+    assert.ok(bounds.max.z < -6.2 || bounds.min.z > 6.2);
   }
-  for (const sidewalk of intersection.children.filter(mesh => mesh.scale.y === 0.2)) {
+  for (const sidewalk of intersection.children.filter(mesh => mesh.scale.x === 44.3 && mesh.scale.z === 1.2)) {
     const bounds = new THREE.Box3().setFromObject(sidewalk);
     assert.ok(bounds.max.x <= -5.7 || bounds.min.x >= 5.7);
+    assert.ok(bounds.max.z <= -5 || bounds.min.z >= 5);
   }
 });
 

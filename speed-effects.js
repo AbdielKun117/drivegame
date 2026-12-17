@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { verticalFovForAspect } from "./road-curve.js";
 
-export function createSpeedEffects(scene) {
+export function createSpeedEffects(scene, { lightweight = false } = {}) {
   const geometry = new THREE.PlaneGeometry(1, 1);
   const trails = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < (lightweight ? 8 : 16); i++) {
     const material = new THREE.MeshBasicMaterial({
       color: "#f6f5e8", transparent: true, opacity: 0,
       depthWrite: false, side: THREE.DoubleSide
@@ -17,7 +17,7 @@ export function createSpeedEffects(scene) {
   }
   const airflow = new THREE.Group();
   const airStreaks = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (lightweight ? 4 : 12); i++) {
     const side = i % 2 ? 1 : -1;
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.6, 0.55, -2.2),
@@ -34,7 +34,11 @@ export function createSpeedEffects(scene) {
     airStreaks.push({ line, curve, offset: i / 12 });
   }
   scene.add(airflow);
-  return { trails, airflow, airStreaks, boost: 0, time: 0, cursor: 0, spawnTimer: 0, cameraTarget: new THREE.Vector3() };
+  return {
+    trails, airflow, airStreaks, boost: 0, time: 0, cursor: 0, spawnTimer: 0,
+    spawnInterval: lightweight ? 0.13 : 0.07, trailOpacity: lightweight ? 0.48 : 0.6,
+    cameraTarget: new THREE.Vector3()
+  };
 }
 
 export function updateSpeedLines(svg, camera, hill) {
@@ -109,7 +113,7 @@ export function updateSpeedEffects(effects, dt, accelerating, player, chasing, c
     }
     trail.mesh.position.z += 11 * dt;
     trail.mesh.position.x += trail.side * 0.3 * dt;
-    trail.mesh.material.opacity = 0.6 * Math.sin(Math.PI * progress);
+    trail.mesh.material.opacity = effects.trailOpacity * Math.sin(Math.PI * progress);
     trail.mesh.scale.set(0.08, 1 + progress * 2.8, 1);
   }
 
@@ -126,6 +130,6 @@ export function updateSpeedEffects(effects, dt, accelerating, player, chasing, c
     trail.mesh.scale.set(0.055, 0.7, 1);
     trail.mesh.material.opacity = 0;
     trail.mesh.visible = true;
-    effects.spawnTimer += 0.07;
+    effects.spawnTimer += effects.spawnInterval;
   }
 }

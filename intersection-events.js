@@ -38,8 +38,8 @@ export function addCrossStreetSurroundings(object, { box }, halfRoadWidth = 5) {
     for (const xSide of [-1, 1]) {
       box(object, "#d4d1c5", xSide * 27.85, 0.1, zSide * (halfRoadWidth + 0.6), 44.3, 0.2, 1.2);
       for (let row = 0; row < 3; row++) {
-        const x = xSide * (14 + row * 13);
-        const z = zSide * (halfRoadWidth + 6.5);
+        const x = xSide * (16 + row * 13);
+        const z = zSide * (halfRoadWidth + 8);
         const height = 4.5 + (row % 2) * 1.3;
         box(object, colors[(row + (xSide + 1) / 2) % colors.length], x, height / 2, z, 11, height, 10);
         box(object, "#ecece7", x, height + 0.1, z, 11.2, 0.2, 10.2);

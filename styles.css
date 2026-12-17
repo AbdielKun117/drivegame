@@ -21,7 +21,7 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
   position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
   overflow: auto;
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-  background: #38292280;
+  background: #38292224;
 }
 .main-menu { place-items: safe center; background: #38292224; transition: opacity .35s ease; }
 .main-menu.is-leaving { opacity: 0; pointer-events: none; }
@@ -70,7 +70,7 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
 .best { margin-left: auto; text-align: right; }
 .road-name { color: #907c6c; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
 .road-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e67c4a; margin-right: 4px; }
-.overlay-card { width: min(100%, 340px); padding: 28px 24px; text-align: center; background: #fffaf2; border-radius: 18px; box-shadow: 0 12px 40px #2b1d1b40; }
+.overlay-card { width: min(100%, 340px); padding: 28px 24px; text-align: center; background: #fffaf2b8; border-radius: 18px; box-shadow: 0 12px 40px #2b1d1b40; }
 .overlay-card h2 { font-size: 32px; letter-spacing: -.05em; margin: 5px 0 8px; }
 .overlay-card p:not(.eyebrow) { color: #857168; font-size: 14px; line-height: 1.5; margin: 0 0 20px; }
 .overlay-card .menu-button { display: block; margin: 12px auto 0; }
@@ -94,6 +94,7 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
 .speed-lines path:nth-child(4n) { animation-delay: -.16s; }
 .speed-lines path:nth-child(4n + 1) { animation-delay: -.32s; }
 .speed-lines path:nth-child(4n + 2) { animation-delay: -.48s; }
+.native-android #game-interface::before, .native-android .speed-lines { display: none; }
 @keyframes speed-streak {
   0% { stroke-dashoffset: 18; opacity: 0; }
   18% { opacity: .8; }
