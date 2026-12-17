@@ -29,6 +29,11 @@ h1 { font-size: clamp(38px, 7vw, 68px); letter-spacing: -.06em; line-height: 1; 
 .subtitle { color: #5d4c43; font-size: 15px; line-height: 1.6; margin: 20px 0; }
 .menu-record { color: #695448; font-size: 12px; margin: 0 0 22px; }
 .menu-record strong { display: block; font-size: 24px; color: #382d29; margin-top: 3px; }
+.difficulty { display: flex; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+.difficulty legend { margin-bottom: 5px; color: #695448; font-size: 12px; font-weight: 750; text-align: left; }
+.difficulty label { display: flex; align-items: center; justify-content: center; flex: 1; gap: 7px; min-height: 44px; border: 1px solid #d5bdaa; border-radius: 10px; background: #fffaf2c9; font-size: 13px; font-weight: 750; cursor: pointer; }
+.difficulty label:has(input:checked) { border-color: #c35c31; background: #f6d5bd; }
+.difficulty input { width: 18px; height: 18px; accent-color: #c35c31; }
 .menu-card .start-button { width: 100%; padding: 16px 22px; }
 .menu-instructions { color: #695448; font-size: 12px; line-height: 1.5; margin: 20px 0; }
 .motion-status { color: #5d4c43; font-size: 11px; line-height: 1.4; margin: 8px 0 0; }

@@ -47,13 +47,21 @@ export function chooseHazard(random = Math.random, raining = false, reservedLane
   return { type, firstLane: starts[Math.floor(random() * starts.length)], span };
 }
 
-export function nextSpawnDelay(speed) {
-  const progress = THREE.MathUtils.clamp((speed - START_SPEED) / (MAX_SPEED - START_SPEED), 0, 1);
-  return 1.9 - progress * 0.75;
+export function difficultyInterval(interval, difficulty = "normal") {
+  if (difficulty === "normal") return interval;
+  if (difficulty === "hard") return interval / 1.3;
+  throw new Error(`Dificultad no válida: ${difficulty}`);
 }
 
-export function getRunSpeed(runTime) {
-  return START_SPEED + (MAX_SPEED - START_SPEED) * THREE.MathUtils.clamp(runTime / 60, 0, 1);
+export function nextSpawnDelay(speed, difficulty = "normal") {
+  const progress = THREE.MathUtils.clamp((speed - START_SPEED) / (MAX_SPEED - START_SPEED), 0, 1);
+  return difficultyInterval(1.9 - progress * 0.75, difficulty);
+}
+
+export function getRunSpeed(runTime, difficulty = "normal") {
+  if (!["normal", "hard"].includes(difficulty)) throw new Error(`Dificultad no válida: ${difficulty}`);
+  const startSpeed = START_SPEED * (difficulty === "hard" ? 1.2 : 1);
+  return startSpeed + (MAX_SPEED - startSpeed) * THREE.MathUtils.clamp(runTime / 60, 0, 1);
 }
 
 export function hazardCause(type) {

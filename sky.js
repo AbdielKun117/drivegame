@@ -37,6 +37,7 @@ export function createSkyVisuals(scene) {
   gradientGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(gradientGeometry.attributes.position.count * 3), 3));
   const gradient = new THREE.Mesh(gradientGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }));
   gradient.position.set(0, 100, -350);
+  gradient.renderOrder = -2;
   sky.add(gradient);
 
   const peaks = [];
@@ -84,9 +85,14 @@ export function createSkyVisuals(scene) {
   }
   const starGeometry = new THREE.BufferGeometry();
   starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
-  const starMaterial = new THREE.PointsMaterial({ color: "#fff8e4", size: 2.5, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
+  // Blend during the opaque pass so the mountains and foreground can cover the stars.
+  const starMaterial = new THREE.PointsMaterial({
+    color: "#fff8e4", size: 2.5, sizeAttenuation: false, depthWrite: false, fog: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor
+  });
   const stars = new THREE.Points(starGeometry, starMaterial);
   stars.frustumCulled = false;
+  stars.renderOrder = -1;
   sky.add(stars);
 
   const clouds = new THREE.Group();

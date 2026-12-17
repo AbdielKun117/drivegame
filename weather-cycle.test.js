@@ -158,6 +158,19 @@ test("sun and moon are behind the mountain range and the setting sun is occluded
   assert.ok(sunCovered(48), "the setting sun should pass behind the mountains");
 });
 
+test("stars blend over the sky before mountains and foreground are drawn", () => {
+  const visuals = createSkyVisuals(new THREE.Scene());
+  assert.ok(visuals.gradient.renderOrder < visuals.stars.renderOrder);
+  assert.ok(visuals.stars.renderOrder < visuals.mountains.renderOrder);
+  assert.equal(visuals.starMaterial.transparent, false);
+  assert.equal(visuals.starMaterial.blending, THREE.CustomBlending);
+  assert.equal(visuals.starMaterial.blendSrc, THREE.SrcAlphaFactor);
+  assert.equal(visuals.starMaterial.blendDst, THREE.OneMinusSrcAlphaFactor);
+  assert.equal(visuals.starMaterial.depthWrite, false);
+  updateSkyVisuals(visuals, 40, 0, 0.25);
+  assert.equal(visuals.starMaterial.opacity, 0.25);
+});
+
 test("day and rain clouds remain distributed across ultrawide views", () => {
   const clear = createSkyVisuals(new THREE.Scene()).clouds;
   const storm = createRainVisuals(new THREE.Scene()).clouds;

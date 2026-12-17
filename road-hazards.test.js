@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { MAX_SPEED, getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, disposeRoadHazard } from "./road-hazards.js";
+import { MAX_SPEED, getRunSpeed, chooseHazard, nextSpawnDelay, difficultyInterval, createRoadHazard, updateRoadHazard, collidesWithHazard, disposeRoadHazard } from "./road-hazards.js";
 
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
 const diskGeometry = new THREE.CircleGeometry(1, 12);
@@ -35,6 +35,27 @@ const helpers = {
     return new THREE.Sprite(new THREE.SpriteMaterial());
   }
 };
+
+test("hard mode starts 20% faster and progresses to the same maximum", () => {
+  assert.equal(getRunSpeed(0), 23);
+  assert.equal(getRunSpeed(0, "hard"), 23 * 1.2);
+  for (const time of [0, 10, 30, 59]) {
+    assert.ok(getRunSpeed(time, "hard") > getRunSpeed(time, "normal"));
+  }
+  assert.equal(getRunSpeed(60, "hard"), MAX_SPEED);
+  assert.equal(getRunSpeed(120, "hard"), MAX_SPEED);
+  assert.throws(() => getRunSpeed(0, "invalid"), /Dificultad/);
+});
+
+test("hard mode schedules hazards and events at 30% higher frequency", () => {
+  for (const speed of [23, 27.6, 42, 63]) {
+    assert.ok(Math.abs(nextSpawnDelay(speed) / nextSpawnDelay(speed, "hard") - 1.3) < 1e-12);
+  }
+  for (const interval of [0.8, 8, 250]) {
+    assert.ok(Math.abs(difficultyInterval(interval) / difficultyInterval(interval, "hard") - 1.3) < 1e-12);
+  }
+  assert.throws(() => difficultyInterval(1, "invalid"), /Dificultad/);
+});
 
 test("random selection covers every hazard and always reserves a lane", () => {
   const types = new Set();

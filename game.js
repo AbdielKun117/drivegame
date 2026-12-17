@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Capacitor } from "@capacitor/core";
-import { getRunSpeed, chooseHazard, nextSpawnDelay, createRoadHazard, updateRoadHazard, collidesWithHazard, collidesWithMovingHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
+import { getRunSpeed, chooseHazard, nextSpawnDelay, difficultyInterval, createRoadHazard, updateRoadHazard, collidesWithHazard, collidesWithMovingHazard, disposeRoadHazard, hazardCause } from "./road-hazards.js";
 import { GameAudio, RADIO_STATIONS } from "./audio.js";
 import { createWeather, updateWeather, createRainVisuals, updateRainVisuals, getAtmosphere } from "./weather.js";
 import { planOvertake, createOvertaker, updateOvertaker, createTrafficVehicle, updateLaneChange, updateRepairAvoidance, createHeadlightBeams } from "./traffic-events.js";
@@ -39,6 +39,7 @@ const radioInput = document.getElementById("setting-radio");
 const radioButton = document.getElementById("radio-next");
 const pursuitStatus = document.getElementById("pursuit-status");
 const motionStatus = document.getElementById("motion-status");
+const difficultyInputs = document.querySelectorAll('input[name="difficulty"]');
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const nativeAndroid = Capacitor.getPlatform() === "android";
 document.documentElement.classList.toggle("native-android", nativeAndroid);
@@ -57,6 +58,7 @@ const SETTINGS_KEY = "bachenora-settings";
 let settings = { buttons: true, intro: true, music: true, effects: true };
 let carColor = "#ed7848";
 let station = RADIO_STATIONS[0].id;
+let difficulty = "normal";
 try {
   const savedText = localStorage.getItem(SETTINGS_KEY);
   if (savedText !== null) {
@@ -75,6 +77,10 @@ try {
     if (saved.station !== undefined) {
       if (!RADIO_STATIONS.some(candidate => candidate.id === saved.station)) throw new Error("Estación guardada no válida.");
       station = saved.station;
+    }
+    if (saved.difficulty !== undefined) {
+      if (!["normal", "hard"].includes(saved.difficulty)) throw new Error("Dificultad guardada no válida.");
+      difficulty = saved.difficulty;
     }
     settings = restored;
   }
@@ -98,17 +104,25 @@ function applySettings() {
   radioInput.value = station;
   radioButton.textContent = `Radio · ${RADIO_STATIONS.find(candidate => candidate.id === station).label}`;
   for (const [key, input] of Object.entries(settingInputs)) input.checked = settings[key];
+  for (const input of difficultyInputs) input.checked = input.value === difficulty;
 }
 applySettings();
 colorInput.value = carColor;
 function saveSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, carColor, station }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, carColor, station, difficulty }));
   } catch (error) {
     console.warn("No se pudo guardar la configuración.", error);
     settingsStatus.textContent = "Los cambios funcionan, pero no se pudieron guardar en este navegador.";
     settingsStatus.hidden = false;
   }
+}
+for (const input of difficultyInputs) {
+  input.addEventListener("change", () => {
+    if (!input.checked) return;
+    difficulty = input.value;
+    saveSettings();
+  });
 }
 for (const [key, input] of Object.entries(settingInputs)) {
   input.addEventListener("change", () => {
@@ -306,6 +320,7 @@ let lastTime = null;
 const drivingPointers = new Map();
 let controlHintTimer = null;
 let runTime = 0;
+let runDifficulty = "normal";
 let weather = createWeather();
 let memeSpawned = false;
 let overtaker = null;
@@ -467,7 +482,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
       !repairZone && !(landmark && longRoadLandmarks.includes(previousLandmark))) {
     signalTimer -= dt;
     if (signalTimer <= 0 && !overtaker) {
-      signal = createSignal(getRunSpeed(runTime), PLAYER_Z, vehicleHelpers);
+      signal = createSignal(getRunSpeed(runTime, runDifficulty), PLAYER_Z, vehicleHelpers);
       signal.hasCrossTraffic = Math.random() < 0.6;
       signal.crossTrafficStarted = false;
       scene.add(signal.object);
@@ -485,7 +500,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
     if (signal.hasCrossTraffic && !signal.crossTrafficStarted && signal.object.position.z >= -80) {
       const kind = Math.random() < 0.35 ? "bus" : "car";
       const vehicle = kind === "bus" ? createBus(vehicleHelpers) : createCar("#8ba8ae");
-      const maxApproachSpeed = drivingSpeed(getRunSpeed(runTime + 120 / getRunSpeed(runTime)), true);
+      const maxApproachSpeed = drivingSpeed(getRunSpeed(runTime + 120 / getRunSpeed(runTime, runDifficulty), runDifficulty), true);
       crossTraffic = createCrossTraffic(vehicle, kind, Math.random() < 0.5 ? -1 : 1,
         signal.object.position.z, PLAYER_Z, maxApproachSpeed);
       intersection.add(crossTraffic.object);
@@ -511,7 +526,7 @@ function updateDrivingEvents(dt, speed, previousPlayerX, previousPursuit) {
       signal = null;
       intersection = null;
       crossTraffic = null;
-      signalTimer = 16 + Math.random() * 8;
+      signalTimer = difficultyInterval(16 + Math.random() * 8, runDifficulty);
     }
   }
 }
@@ -648,13 +663,14 @@ function start() {
   player.rotation.z = 0;
   distance = 0;
   runTime = 0;
-  nextRepairDistance = 180 + Math.random() * 180;
+  runDifficulty = difficulty;
+  nextRepairDistance = difficultyInterval(180 + Math.random() * 180, runDifficulty);
   weather = createWeather();
   memeSpawned = false;
-  overtakeTimer = 6 + Math.random() * 5;
-  signalTimer = 4 + Math.random() * 3;
+  overtakeTimer = difficultyInterval(6 + Math.random() * 5, runDifficulty);
+  signalTimer = difficultyInterval(4 + Math.random() * 3, runDifficulty);
   updateSky(0, 0);
-  spawnTimer = 0.8;
+  spawnTimer = difficultyInterval(0.8, runDifficulty);
   lastTime = null;
   scoreElement.textContent = "0 m";
   if (!overlay.hidden) {
@@ -802,7 +818,7 @@ function finish(obstacleType) {
 
 function update(dt) {
   runTime += dt;
-  const baseSpeed = getRunSpeed(runTime);
+  const baseSpeed = getRunSpeed(runTime, runDifficulty);
   const accelerating = isAccelerating(keyAccelerating || drivingPointers.size > 0, pursuit);
   gameInterface.classList.toggle("accelerating", accelerating);
   const speed = drivingSpeed(baseSpeed, accelerating);
@@ -855,7 +871,7 @@ function update(dt) {
     obstacle.object.position.z = -90;
     scene.add(obstacle.object);
     obstacles.push(obstacle);
-    spawnTimer = nextSpawnDelay(speed);
+    spawnTimer = nextSpawnDelay(speed, runDifficulty);
   }
   for (const obstacle of obstacles) {
     const previousObstacle = previousPursuit && pursuit?.state === "chasing" ? obstacle.object.position.clone() : null;
@@ -910,7 +926,7 @@ function update(dt) {
     if (obstacle.type === "repair-zone") {
       disposeRepairZone(obstacle);
       repairZone = null;
-      nextRepairDistance = distance + 250 + Math.random() * 300;
+      nextRepairDistance = distance + difficultyInterval(250 + Math.random() * 300, runDifficulty);
     } else disposeRoadHazard(obstacle);
     return false;
   });
@@ -923,7 +939,7 @@ function update(dt) {
       scene.add(overtaker.object);
       audio.effect("horn", 0, overtaker.object);
       if (Math.random() < 0.35) audio.playOvertakeVoice(1.6, Math.random, overtaker.object);
-      overtakeTimer = 8 + Math.random() * 8;
+      overtakeTimer = difficultyInterval(8 + Math.random() * 8, runDifficulty);
     } else {
       overtakeTimer = 0.5;
     }
